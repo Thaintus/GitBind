@@ -4,6 +4,7 @@
         x:Class="GitBinder.Desktop.Views.GroupEditDialog"
         Width="464" MinHeight="280" MaxHeight="520" SizeToContent="Height"
         CanResize="False" ShowInTaskbar="False"
+        CanMinimize="False" CanMaximize="False"
         WindowStartupLocation="CenterOwner"
         Icon="/Assets/avalonia-logo.ico"
         Background="{DynamicResource SurfaceBrush}"
