@@ -80,6 +80,7 @@ internal sealed class SmokeFixture
             var project = new Project { Name = name, RepositoryPath = @"X:\UI-Smoke-Demo\" + name,
                 CanonicalPath = @"X:\UI-Smoke-Demo\" + name, OriginUrl = "https://github.com/example/" + name + ".git",
                 RemoteHost = "github.com", RemoteProtocol = RemoteProtocol.Https, CurrentBranch = "main" };
+            Git.OriginsByPath.Add(project.RepositoryPath, project.OriginUrl);
             ProjectRepository.AddAsync(project).GetAwaiter().GetResult();
             if (name is "gitbinder-ui" or "service-api")
                 bindings.AddAsync(new GitBinder.Domain.Bindings.Binding { ProjectId = project.Id,

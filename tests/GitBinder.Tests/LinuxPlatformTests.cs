@@ -60,8 +60,9 @@ public sealed class LinuxPlatformTests
         if (!OperatingSystem.IsLinux()) return;
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
+        ISecretStore store = new LinuxSecretServiceStore();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            new LinuxSecretServiceStore().GetAsync("gitbinder/test/not-a-real-secret", cancellation.Token));
+            store.GetAsync("gitbinder/test/not-a-real-secret", cancellation.Token));
     }
 
     [Fact]
@@ -117,7 +118,8 @@ public sealed class LinuxPlatformTests
             Directory.CreateSymbolicLink(data.KeysDirectory, outside);
             var source = Path.Combine(root, "dummy-key");
             await File.WriteAllTextAsync(source, "not-a-real-private-key");
-            await Assert.ThrowsAsync<IOException>(() => new LinuxPrivateKeyImporter(data).ImportAsync(source));
+            IPrivateKeyImporter importer = new LinuxPrivateKeyImporter(data);
+            await Assert.ThrowsAsync<IOException>(() => importer.ImportAsync(source));
             Assert.Empty(Directory.EnumerateFiles(outside));
         }
         finally { Directory.Delete(root, recursive: true); }

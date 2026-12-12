@@ -152,11 +152,14 @@ public sealed partial class SmokeApp
             Check(!vm.HasPendingOperations && !first.IsBusy && !second.IsBusy && vm.CanPullGroup
                 && !first.HasOperationProgress && !second.HasOperationProgress,
                 "全部项目任务及刷新结束后释放忙碌、进度和批量门禁");
-            Check(second.IsRemoteEditorOpen && second.EditingOriginUrl == draftRemote
-                && second.Project.OriginUrl == originalRemote
-                && InlineInput(view, second, "project-remote-editor").IsEffectivelyEnabled,
-                "目标行自身刷新也保留草稿且恢复实际输入，不擅自保存地址");
+            Check(second.IsRemoteEditorOpen && second.EditingOriginUrl == draftRemote,
+                "目标行刷新保留编辑状态和地址草稿");
             var finalRemote = InlineInput(view, second, "project-remote-editor");
+            Check(finalRemote.IsEffectivelyEnabled && finalRemote.Text == draftRemote,
+                "目标行刷新恢复输入框且控件仍显示未保存的地址");
+            Check(_fixture.Git.LastSetOriginUrl is null, "拉取及刷新没有向 Git 写入远程地址");
+            Check(second.Project.OriginUrl == originalRemote,
+                "目标项目缓存仍对应本仓库的原始远程地址");
             Check(finalRemote.Focus(), "任务完成后地址输入恢复焦点能力");
             PressEscape(finalRemote);
             await SettleAsync();

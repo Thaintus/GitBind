@@ -257,6 +257,9 @@ public sealed class FakeGitService : IGitService
 
     public string OriginUrl { get; set; } = "git@github.com:company/project.git";
 
+    // 多仓库场景按路径隔离，单仓库用例仍可设置默认地址。
+    public Dictionary<string, string> OriginsByPath { get; } = new();
+
     public string CurrentBranch { get; set; } = "main";
 
     public bool SetOriginUrlSucceeds { get; set; } = true;
@@ -285,7 +288,7 @@ public sealed class FakeGitService : IGitService
         ValidateRepository = candidate => string.Equals(candidate, path, comparer)
             || (previousValidation?.Invoke(candidate) ?? previousResult);
         if (!alreadyRepository)
-            OriginUrl = string.Empty;
+            StoreOrigin(path, string.Empty);
         return Task.FromResult(Result.Success());
     }
 
@@ -299,7 +302,7 @@ public sealed class FakeGitService : IGitService
         => Task.FromResult<string?>(Path.Combine(RepositoryRoot, ".git"));
 
     public Task<string?> GetOriginUrlAsync(string path, CancellationToken ct = default)
-        => Task.FromResult<string?>(OriginReadFails ? null : OriginUrl);
+        => Task.FromResult<string?>(OriginReadFails ? null : OriginsByPath.GetValueOrDefault(path, OriginUrl));
 
     public Task<string?> GetTransferOriginUrlAsync(string path, CancellationToken ct = default)
         => GetOriginUrlAsync(path, ct);
@@ -315,8 +318,14 @@ public sealed class FakeGitService : IGitService
         }
 
         LastSetOriginUrl = originUrl;
-        OriginUrl = originUrl;
+        StoreOrigin(path, originUrl);
         return Task.FromResult(Result.Success());
+    }
+
+    private void StoreOrigin(string path, string originUrl)
+    {
+        if (OriginsByPath.ContainsKey(path)) OriginsByPath[path] = originUrl;
+        else OriginUrl = originUrl;
     }
 
     public Task<string?> GetCurrentBranchAsync(string path, CancellationToken ct = default)
