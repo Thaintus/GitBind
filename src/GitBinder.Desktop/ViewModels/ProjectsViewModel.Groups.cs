@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
 using GitBinder.Application.Settings;
 using GitBinder.Application.Projects;
+using GitBinder.Domain.Common;
 
 namespace GitBinder.Desktop.ViewModels;
 
@@ -15,13 +16,9 @@ public partial class ProjectsViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanManageProjects))]
     private bool _isGroupBusy;
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasGroupPullDetails))]
-    private string _groupPullDetails = string.Empty;
 
     public bool CanManageProjects => !IsTransferBusy && !IsCloneBusy && !IsGroupBusy && !IsBindingBusy
         && !IsProjectRegistrationBusy && !IsExternalOperationBusy;
-    public bool HasGroupPullDetails => !string.IsNullOrEmpty(GroupPullDetails);
     partial void OnSelectedGroupChanged(ProjectGroupItemViewModel? value) => ApplyFilter();
 
     private async Task ReloadGroupsAsync()
@@ -43,14 +40,13 @@ public partial class ProjectsViewModel
         var selectedId = SelectedGroup?.Id;
         var selectedAll = SelectedGroup?.IsAll ?? true;
         // 正在变更分组的条目保留已接受的选择，不能被较早的数据库快照回填
-        var visibleMembership = Items.ToDictionary(item => item.Project.Id,
-            item => item.IsAssigningGroup ? item.GroupId
-                : membership.TryGetValue(item.Project.Id, out var id) ? (Guid?)id : null);
+        Guid? GroupOf(ProjectItemViewModel item) => item.IsAssigningGroup ? item.GroupId
+            : membership.TryGetValue(item.Project.Id, out var id) ? id : null;
         var groupCounts = new Dictionary<Guid, int>();
         var ungroupedCount = 0;
-        foreach (var groupId in visibleMembership.Values)
+        foreach (var item in Items)
         {
-            if (groupId is not Guid id) { ungroupedCount++; continue; }
+            if (GroupOf(item) is not Guid id) { ungroupedCount++; continue; }
             groupCounts[id] = groupCounts.GetValueOrDefault(id) + 1;
         }
         var ungrouped = new ProjectGroupItemViewModel(null, _localization.GetString("Groups.Ungrouped"),
@@ -62,13 +58,27 @@ public partial class ProjectsViewModel
         if (ungrouped.Count > 0) groups.Add(ungrouped);
         groups.AddRange(definitions.Select(g => new ProjectGroupItemViewModel(g.Id, g.Name,
             groupCounts.GetValueOrDefault(g.Id), false)));
-        var choices = new List<ProjectGroupItemViewModel> { ungrouped };
-        choices.AddRange(groups.Where(g => g.CanEdit));
-        foreach (var item in Items)
-            if (!item.IsAssigningGroup) item.SetGroups(choices, visibleMembership[item.Project.Id]);
+        UpdateGroupChoices(ungrouped, groups, GroupOf);
         ListOrdering.Synchronize(Groups, groups);
-        SelectedGroup = Groups.FirstOrDefault(g => g.IsAll == selectedAll && g.Id == selectedId) ?? Groups[0];
-        ApplyFilter();
+        var selected = Groups.FirstOrDefault(g => g.IsAll == selectedAll && g.Id == selectedId) ?? Groups[0];
+        if (SelectedGroup == selected) ApplyFilter();
+        else SelectedGroup = selected;
+    }
+
+    private void UpdateGroupChoices(ProjectGroupItemViewModel ungrouped,
+        IEnumerable<ProjectGroupItemViewModel> groups, Func<ProjectItemViewModel, Guid?> groupOf)
+    {
+        if (Items.Count == 0) return;
+        // 所有项目共用一份下拉选项。每轮只比较一次，并按 ID 定位选中项。
+        IReadOnlyList<ProjectGroupItemViewModel> choices = [ungrouped, .. groups.Where(g => g.CanEdit)];
+        if (Items[0].GroupChoices.SequenceEqual(choices)) choices = Items[0].GroupChoices;
+        var byId = choices.Skip(1).ToDictionary(group => group.Id!.Value);
+        foreach (var item in Items)
+        {
+            if (item.IsAssigningGroup) continue;
+            var id = groupOf(item);
+            item.SetGroups(choices, id, id is Guid key ? byId.GetValueOrDefault(key) : choices[0]);
+        }
     }
 
     [RelayCommand]
@@ -155,11 +165,11 @@ public partial class ProjectsViewModel
         IsTransferBusy = true;
         var message = string.Empty;
         var transferStarted = false;
+        Dictionary<Guid, DomainError?>? metadataErrors = null;
         try
         {
             if (!await DialogHelper.ConfirmAsync(_localization.GetString("Common.Confirm"),
                 _localization.GetString("Groups.PullConfirm", group.Name, group.Count), _localization.GetString("Projects.Pull"))) return;
-            GroupPullDetails = string.Empty;
             _transferCancellation = new CancellationTokenSource();
             transferStarted = true;
             var cancellation = _transferCancellation;
@@ -169,18 +179,24 @@ public partial class ProjectsViewModel
                 if (_transferCancellation == cancellation)
                     OperationProgress = _localization.GetString("Groups.Progress", p.Index, p.Total, p.ProjectName);
             });
-            var result = await _transferService.PullGroupAsync(group.Id, group.IsAll, progress, cancellation.Token);
+            var result = await Task.Run(() => _transferService.PullGroupAsync(group.Id, group.IsAll, progress, cancellation.Token));
             if (!result.IsSuccess) message = _localization.GetString(result.Error!.Code);
             else
             {
                 var report = result.Value!;
+                foreach (var outcome in report.Outcomes)
+                    if (IsMetadataError(outcome.Error)) (metadataErrors ??= [])[outcome.ProjectId] = outcome.Error;
                 var summary = _localization.GetString(report.Cancelled ? "Groups.CancelledSummary" : "Groups.Summary",
                     report.Total, report.Succeeded, report.Failed, report.Unfinished);
-                GroupPullDetails = string.Join(Environment.NewLine, report.Outcomes.Select(o =>
+                var details = string.Join(Environment.NewLine, report.Outcomes.Select(o =>
                     o.ProjectName + "：" + (o.Error is null ? _localization.GetString("Projects.PullSuccess")
                     : _localization.GetString(o.Error.Code, o.Error.Arguments.Cast<object>().ToArray()))));
-                message = summary + Environment.NewLine + Environment.NewLine + GroupPullDetails;
+                message = summary + Environment.NewLine + Environment.NewLine + details;
             }
+        }
+        catch (OperationCanceledException) when (_transferCancellation?.IsCancellationRequested == true)
+        {
+            message = _localization.GetString("TRANSFER_CANCELLED");
         }
         catch (Exception) { message = _localization.GetString("TRANSFER_FAILED"); }
         finally
@@ -189,7 +205,7 @@ public partial class ProjectsViewModel
             _transferCancellation = null;
             try
             {
-                if (transferStarted) await ReloadProjectsAsync(allowPageOperation: true);
+                if (transferStarted) await ReloadProjectsAsync(allowPageOperation: true, pullErrors: metadataErrors);
             }
             catch (Exception) { message += " " + _localization.GetString("Projects.TransferReloadFailed"); }
             finally
@@ -223,12 +239,13 @@ public partial class ProjectItemViewModel
     [NotifyPropertyChangedFor(nameof(CanAssignGroup))]
     private bool _isAssigningGroup;
 
-    internal void SetGroups(IReadOnlyList<ProjectGroupItemViewModel> choices, Guid? groupId)
+    internal void SetGroups(IReadOnlyList<ProjectGroupItemViewModel> choices, Guid? groupId,
+        ProjectGroupItemViewModel? selected)
     {
-        if (GroupId == groupId && GroupChoices.SequenceEqual(choices)) return;
+        if (GroupId == groupId && ReferenceEquals(GroupChoices, choices)) return;
         var wasRestoring = IsRestoringSelection;
         IsRestoringSelection = true;
-        try { GroupId = groupId; GroupChoices = choices; RestoreGroup(); }
+        try { GroupId = groupId; GroupChoices = choices; SelectedProjectGroup = selected; }
         finally { IsRestoringSelection = wasRestoring; }
     }
 

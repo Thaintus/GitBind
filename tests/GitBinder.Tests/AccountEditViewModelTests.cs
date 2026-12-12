@@ -77,6 +77,45 @@ public sealed class AccountEditViewModelTests
     }
 
     [Fact]
+    public async Task Save_UnavailablePlatformRetainsSnapshotUntilAnExplicitSelection()
+    {
+        var accounts = new FakeAccountRepository();
+        var originalId = Guid.NewGuid();
+        var existing = new Account
+        {
+            GitName = "Old", PlatformId = originalId, PlatformName = "Work", Host = "old.invalid",
+            SshPrivateKeyPath = "id_example", SshPublicKeyPath = "id_example.pub",
+        };
+        await accounts.AddAsync(existing);
+        var vm = CreateViewModel(accounts, new FakeSecretStore());
+        var replacement = new PlatformOption(Guid.NewGuid(), "Work", "new.invalid");
+        vm.Platforms.Add(replacement);
+        vm.InitializeForEdit(existing);
+        Assert.Null(vm.SelectedPlatform);
+
+        vm.GitName = "Renamed";
+        await vm.SaveCommand.ExecuteAsync(null);
+        var saved = Assert.Single(await accounts.GetAllAsync());
+        Assert.Equal("Renamed", saved.GitName);
+        Assert.Equal(originalId, saved.PlatformId);
+        Assert.Equal("Work", saved.PlatformName);
+        Assert.Equal("old.invalid", saved.Host);
+        Assert.Equal("id_example.pub", saved.SshPublicKeyPath);
+
+        vm.InitializeForEdit(saved);
+        vm.SelectedPlatform = replacement;
+        vm.SshPrivateKeyPath = "another_example";
+        await vm.SaveCommand.ExecuteAsync(null);
+        saved = Assert.Single(await accounts.GetAllAsync());
+        Assert.Equal(replacement.Id, saved.PlatformId);
+        Assert.Equal(replacement.Host, saved.Host);
+        Assert.Empty(saved.SshPublicKeyPath);
+
+        vm.InitializeForEdit(new Account { PlatformName = "Work" });
+        Assert.Same(replacement, vm.SelectedPlatform);
+    }
+
+    [Fact]
     public async Task Save_MissingName_KeepsValidationFeedbackAndDoesNotPersist()
     {
         var accounts = new FakeAccountRepository();

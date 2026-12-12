@@ -42,6 +42,26 @@ public sealed class ListSnapshotReuseTests
     }
 
     [Fact]
+    public async Task Accounts_SetDefaultNotifiesEditorAvailabilityUntilRefreshFinishes()
+    {
+        var repository = new FakeAccountRepository();
+        await repository.AddAsync(new Account { Alias = "Work" });
+        var vm = CreateAccounts(repository);
+        await vm.LoadAsync();
+        var row = Assert.Single(vm.Items);
+        var canCreate = new List<bool>();
+        var canEdit = new List<bool>();
+        vm.AddCommand.CanExecuteChanged += (_, _) => canCreate.Add(vm.AddCommand.CanExecute(null));
+        vm.EditCommand.CanExecuteChanged += (_, _) => canEdit.Add(vm.EditCommand.CanExecute(row));
+
+        await vm.SetDefaultCommand.ExecuteAsync(row);
+
+        Assert.True(row.IsDefault);
+        Assert.Equal(new[] { false, true }, canCreate);
+        Assert.Equal(new[] { false, true }, canEdit);
+    }
+
+    [Fact]
     public async Task Accounts_InPlaceMutationNotifiesChangedFieldsWithoutRecreatingRow()
     {
         var repository = new FakeAccountRepository();
@@ -95,6 +115,29 @@ public sealed class ListSnapshotReuseTests
         Assert.EndsWith("Platforms.Enable", row.ToggleText);
         vm.SearchText = "new.test";
         Assert.Same(row, Assert.Single(vm.FilteredItems));
+    }
+
+    [Fact]
+    public async Task Platforms_ReloadSameCountButChangedOrderKeepsRowsWithTheirIds()
+    {
+        var repository = new MemoryPlatforms();
+        var first = new GitPlatform { Name = "Alpha" };
+        var second = new GitPlatform { Name = "Beta" };
+        await repository.AddAsync(first);
+        await repository.AddAsync(second);
+        var vm = new PlatformsViewModel(new PlatformService(repository, new FakeSettingsRepository()), new TestLocalization());
+        await vm.LoadAsync();
+        var alpha = vm.Items[0];
+        var beta = vm.Items[1];
+        vm.SearchText = "  BETA  ";
+
+        await repository.UpdateAsync(new GitPlatform { Id = first.Id, Name = "Zulu" });
+        await vm.LoadAsync();
+
+        Assert.Same(beta, vm.Items[0]);
+        Assert.Same(alpha, vm.Items[1]);
+        Assert.Equal("Zulu", alpha.Name);
+        Assert.Same(beta, Assert.Single(vm.FilteredItems));
     }
 
     [Fact]

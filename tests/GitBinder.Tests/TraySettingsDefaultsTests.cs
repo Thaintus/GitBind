@@ -28,10 +28,44 @@ public sealed class TraySettingsDefaultsTests
     public async Task ExplicitPreference_IsPreservedOnEveryPlatform(bool value)
     {
         var settings = new FakeSettingsRepository();
-        await settings.SetAsync("settings.close_to_tray_on_close", value.ToString());
+        var stored = value.ToString().ToLowerInvariant();
+        await settings.SetAsync("settings.close_to_tray_on_close", stored);
         var vm = Create(settings);
         await vm.LoadAsync();
         Assert.Equal(value, vm.CloseToTrayOnClose);
+        Assert.Equal(stored, await settings.GetAsync("settings.close_to_tray_on_close"));
+    }
+
+    [Fact]
+    public async Task Detection_ReusesPendingLookupAndPreservesUserChangesWithoutReapplyingLanguage()
+    {
+        var settings = new FakeSettingsRepository();
+        var localization = new LocalizationService();
+        await localization.SetCultureAsync(System.Globalization.CultureInfo.GetCultureInfo("en-US"));
+        var changes = 0;
+        localization.CultureChanged += (_, _) => changes++;
+        var git = new PausedLocator();
+        var vm = new SettingsViewModel(new FixturePaths(), git, new EmptyLocator(), localization, settings);
+        var newPreference = !vm.CloseToTrayOnClose;
+        var load = vm.LoadAsync();
+        try
+        {
+            await git.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Same(load, vm.LoadAsync());
+            vm.CloseToTrayOnClose = newPreference;
+        }
+        finally { git.Finish.TrySetResult("fixture-git"); }
+        await load.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("fixture-git", vm.RealGitPath);
+        Assert.Equal(newPreference, vm.CloseToTrayOnClose);
+        Assert.Equal(vm.CloseToTrayOnClose.ToString(), await settings.GetAsync("settings.close_to_tray_on_close"));
+        Assert.Equal("en-US", vm.SelectedLanguage.Name);
+        Assert.Equal(0, changes);
+        Assert.Null(await settings.GetAsync("settings.language"));
+        vm.SelectedLanguage = vm.Languages[0];
+        Assert.Equal("zh-CN", await settings.GetAsync("settings.language"));
+        Assert.Equal(1, changes);
     }
 
     private static SettingsViewModel Create(FakeSettingsRepository settings)
@@ -40,6 +74,18 @@ public sealed class TraySettingsDefaultsTests
     private sealed class EmptyLocator : IGitLocator, ISshLocator
     {
         public Task<string?> LocateAsync(CancellationToken ct = default) => Task.FromResult<string?>(null);
+    }
+
+    private sealed class PausedLocator : IGitLocator
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<string?> Finish { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<string?> LocateAsync(CancellationToken ct = default)
+        {
+            Started.TrySetResult();
+            return Finish.Task;
+        }
     }
 
     private sealed class FixturePaths : IApplicationDataPath

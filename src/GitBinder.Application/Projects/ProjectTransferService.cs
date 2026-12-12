@@ -99,9 +99,12 @@ public sealed class ProjectTransferService(
         {
             if (!allProjects && groupId.HasValue && !(await groups.GetAllAsync(ct)).Any(g => g.Id == groupId))
                 return Result<GroupPullReport>.Failure(new DomainError("GROUP_NOT_FOUND"));
-            var members = await groups.GetMembershipsAsync(ct);
-            var selected = (await repository.GetAllAsync(ct)).Where(p => allProjects
-                || (members.TryGetValue(p.Id, out var id) ? (Guid?)id : null) == groupId).ToList();
+            var selected = await repository.GetAllAsync(ct);
+            if (!allProjects)
+            {
+                var members = await groups.GetMembershipsAsync(ct);
+                selected = selected.Where(p => (members.TryGetValue(p.Id, out var id) ? (Guid?)id : null) == groupId).ToList();
+            }
             var outcomes = new List<GroupPullOutcome>();
             foreach (var project in selected)
             {
@@ -125,13 +128,11 @@ public sealed class ProjectTransferService(
         var pulled = false;
         try
         {
-            var project = await repository.GetByIdAsync(projectId, ct);
-            if (project is null) return Fail("PROJECT_NOT_FOUND");
-            // 分组拉取没有页面的单项预检，读取最新状态并拦截纯目录
+            // 元数据刷新已查询项目并处理项目不存在的情况，单项和分组拉取共用这次预检。
             // 是否有可拉取远程由 Git 当前分支配置决定，不能只检查缓存中的 origin
             var metadata = await projects.RefreshMetadataAsync(projectId, ct);
             if (!metadata.IsSuccess) return Result.Failure(metadata.Error!);
-            project = metadata.Value!;
+            var project = metadata.Value!;
             if (project.IsLocalDirectory) return Fail("PROJECT_GIT_NOT_INITIALIZED");
             var account = resolver.Resolve(project);
             if (account is null || !account.Enabled) return Fail("TRANSFER_ACCOUNT_INVALID");

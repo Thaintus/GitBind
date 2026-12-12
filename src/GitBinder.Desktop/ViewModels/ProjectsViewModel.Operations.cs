@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GitBinder.Domain.Accounts;
 using GitBinder.Domain.Bindings;
+using GitBinder.Domain.Common;
 using GitBinder.Domain.Projects;
 using GitBinder.Domain.Services;
 
@@ -45,7 +46,7 @@ public partial class ProjectsViewModel
     public void EndExternalOperation() => IsExternalOperationBusy = false;
 
     public Task ReloadAfterExternalOperationAsync() => IsExternalOperationBusy
-        ? ReloadProjectsAsync(allowPageOperation: true, refreshMetadata: false) : Task.CompletedTask;
+        ? ReloadProjectsAsync(allowPageOperation: true) : Task.CompletedTask;
 
     private ProjectOperation? TryBeginProjectOperation(ProjectItemViewModel? item)
     {
@@ -56,17 +57,21 @@ public partial class ProjectsViewModel
         }
     }
 
-    private ProjectOperation? TryReserveProject(Guid projectId, ProjectItemViewModel? item)
+    private ProjectOperation? TryReserveProject(Guid projectId, ProjectItemViewModel? item, bool showBusy = true)
     {
         ProjectOperation operation;
         lock (_projectOperationSync)
         {
             if (_projectOperations.ContainsKey(projectId)) return null;
-            operation = new ProjectOperation(this, projectId, item);
+            operation = new ProjectOperation(this, projectId, item, showBusy);
             _projectOperations.Add(projectId, operation);
         }
-        if (item is not null) item.IsBusy = true;
-        NotifyOperationState();
+        // 整页回填已有 _pendingLoads 保护，只为真实操作通知按钮和进度变化。
+        if (showBusy)
+        {
+            if (item is not null) item.IsBusy = true;
+            NotifyOperationState();
+        }
         return operation;
     }
 
@@ -102,24 +107,33 @@ public partial class ProjectsViewModel
         }
     }
 
-    private async Task RefreshProjectAsync(Guid projectId, bool refreshMetadata = true)
+    private async Task RefreshProjectAsync(Guid projectId, bool refreshMetadata = true, DomainError? pullError = null)
     {
         await _reloadGate.WaitAsync();
         try
         {
+            var choices = CloneAccounts;
             var result = await Task.Run(async () =>
             {
                 var accounts = await _accountRepository.GetAllAsync();
                 var identity = _effectiveAccountResolver.CaptureDisplaySnapshot(accounts);
-                var snapshot = refreshMetadata
-                    ? await ReadProjectSnapshotAsync(projectId, accounts, identity)
-                    : await ReadStoredProjectSnapshotAsync(projectId, accounts, identity);
-                return (Snapshot: snapshot, Accounts: accounts.Where(account => account.Enabled).ToList());
+                var snapshot = await ReadProjectSnapshotAsync(projectId, identity, refreshMetadata, pullError);
+                // 下拉框只展示别名并按 ID 选择。避免逐个刷新后每张卡片各保留一整套账号实体。
+                var enabled = accounts.Where(account => account.Enabled);
+                if (!enabled.Select(ChoiceKey).SequenceEqual(choices.Select(ChoiceKey)))
+                    return (Snapshot: snapshot, Accounts: (IReadOnlyList<Account>)enabled.ToArray());
+                if (snapshot.BoundAccount is { Enabled: true } bound)
+                    snapshot = snapshot with { BoundAccount = choices.First(account => account.Id == bound.Id) };
+                return (Snapshot: snapshot, Accounts: choices);
             });
-            ApplyProjectSnapshot(result.Snapshot, result.Accounts);
+            ApplyProjectSnapshot(result.Snapshot, result.Accounts, Items.FirstOrDefault(item => item.Project.Id == projectId));
+            HasItems = Items.Count > 0;
             await ReloadGroupsCoreAsync();
         }
         finally { _reloadGate.Release(); }
+
+        static (Guid, string, DateTimeOffset, bool, bool) ChoiceKey(Account account)
+            => (account.Id, account.DisplayAlias, account.UpdatedAt, account.Enabled, account.IsDefault);
     }
 
     [RelayCommand(AllowConcurrentExecutions = true)]
@@ -157,7 +171,7 @@ public partial class ProjectsViewModel
             ? "BINDING_REFRESH_RELOAD_FAILED" : "PROJECT_CONFIGURATION_READ_FAILED"); }
     }
 
-    private sealed class ProjectOperation(ProjectsViewModel owner, Guid projectId, ProjectItemViewModel? item) : IDisposable
+    private sealed class ProjectOperation(ProjectsViewModel owner, Guid projectId, ProjectItemViewModel? item, bool showBusy) : IDisposable
     {
         private CancellationTokenSource? _cancellation;
         private bool _disposed;
@@ -186,14 +200,14 @@ public partial class ProjectsViewModel
         {
             if (_disposed) return;
             _disposed = true;
-            FinishCancellation();
+            if (showBusy) FinishCancellation();
             lock (owner._projectOperationSync) owner._projectOperations.Remove(projectId);
-            if (item is not null)
+            if (showBusy && item is not null)
             {
                 item.OperationProgress = string.Empty;
                 item.IsBusy = false;
             }
-            owner.NotifyOperationState();
+            if (showBusy) owner.NotifyOperationState();
         }
     }
 }
@@ -276,7 +290,7 @@ public partial class ProjectItemViewModel
             OnPropertyChanged(nameof(AvailableAccounts));
             MetadataWarning = metadataWarning;
             MetadataReadFailed = metadataReadFailed;
-            SelectedBindingAccount = AvailableAccounts.FirstOrDefault(account => account.Id == boundAccount?.Id);
+            SelectedBindingAccount = boundAccount;
             OnPropertyChanged(nameof(SelectedBindingAccount));
             OnPropertyChanged(string.Empty);
         }

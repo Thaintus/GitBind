@@ -3,6 +3,7 @@ using GitBinder.Application.GlobalMode;
 using GitBinder.Domain.Accounts;
 using GitBinder.Domain.GlobalMode;
 using GitBinder.Infrastructure.Git;
+using GitBinder.Tests.Fakes;
 
 namespace GitBinder.Tests;
 
@@ -100,14 +101,19 @@ public sealed class GitEmailConfigApplierTests
     [InlineData(false, "user.email", 128)]
     [InlineData(false, "author.email", 2)]
     [InlineData(false, "committer.email", -1)]
+    [InlineData(false, "user.email", 1)]
     [InlineData(true, "user.email", 128)]
     [InlineData(true, "author.email", 2)]
     [InlineData(true, "committer.email", -1)]
+    [InlineData(true, "author.email", 1)]
+    [InlineData(true, "user.name", 128)]
+    [InlineData(true, "core.sshCommand", -1)]
+    [InlineData(true, "credential.helper", 1)]
     public async Task Capture_ReadFailureNeverBecomesMissingSnapshot(bool global, string key, int exitCode)
     {
         var executor = new RecordingExecutor
         {
-            Failure = call => call.Arguments[2] == "--get" && call.Arguments[3] == key
+            Failure = call => call.Arguments[3] == key
                 ? new CommandResult { ExitCode = exitCode, StdErr = "private diagnostic" }
                 : null,
         };
@@ -118,7 +124,67 @@ public sealed class GitEmailConfigApplierTests
         Assert.Contains(key, error.Message);
         Assert.Contains(exitCode.ToString(), error.Message);
         Assert.DoesNotContain("private diagnostic", error.Message);
-        Assert.DoesNotContain(executor.Calls, call => call.Arguments[2] is "--replace-all" or "--unset-all");
+        Assert.Equal(key, executor.Calls[^1].Arguments[3]);
+        Assert.All(executor.Calls, call => Assert.True(call.Arguments[2] is "--get" or "--get-all"));
+    }
+
+    [Theory]
+    [InlineData("user.name")]
+    [InlineData("user.email")]
+    [InlineData("core.sshCommand")]
+    [InlineData("credential.helper")]
+    public async Task LocalBindingSnapshot_ReadErrorsCannotClearOriginalValues(string key)
+    {
+        var executor = new RecordingExecutor
+        {
+            Failure = call => call.Arguments[3] == key
+                ? new CommandResult { ExitCode = 1, StdOut = "private value" }
+                : null,
+        };
+        var applier = new GitConfigApplier(executor);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await applier.ReadIdentityAsync(RepositoryPath);
+            await applier.ReadSshCommandAsync(RepositoryPath);
+            await applier.ReadCredentialHelperAsync(RepositoryPath);
+        });
+
+        Assert.Contains(key, error.Message);
+        Assert.DoesNotContain("private value", error.Message);
+        Assert.Equal(key, executor.Calls[^1].Arguments[3]);
+    }
+
+    [Fact]
+    public async Task Enable_UnconfirmedCaptureDoesNotPersistSnapshotOrModifyConfig()
+    {
+        var executor = new RecordingExecutor
+        {
+            Failure = call => call.Arguments[3] == "credential.helper"
+                ? new CommandResult { ExitCode = 1, TerminationUnconfirmed = true }
+                : null,
+        };
+        var accounts = new FakeAccountRepository();
+        var account = new Account { Enabled = true };
+        await accounts.AddAsync(account);
+        var settings = new FakeSettingsRepository();
+        var service = new GlobalModeService(settings, accounts, globalGitConfigApplier: new GitConfigApplier(executor));
+
+        await Assert.ThrowsAsync<CommandTerminationUnconfirmedException>(() => service.EnableAsync(account.Id));
+
+        Assert.Null(await settings.GetAsync("global_mode.git_config_snapshot"));
+        Assert.False((await service.GetConfigAsync()).Enabled);
+        Assert.All(executor.Calls, call => Assert.True(call.Arguments[2] is "--get" or "--get-all"));
+    }
+
+    [Fact]
+    public async Task Capture_GlobalHelperRetainsTrailingEmptyReset()
+    {
+        var executor = new RecordingExecutor();
+        executor.Values[("--global", "credential.helper")] = "first\r\n";
+        var snapshot = await new GitConfigApplier(executor).CaptureAsync();
+
+        Assert.Equal(new[] { "first", "" }, snapshot.CredentialHelpers);
     }
 
     [Theory]

@@ -8,6 +8,7 @@ using GitBinder.Application.Projects;
 using GitBinder.Application.Settings;
 using GitBinder.Domain.Accounts;
 using GitBinder.Domain.Bindings;
+using GitBinder.Domain.Common;
 using GitBinder.Domain.Projects;
 using GitBinder.Domain.Services;
 
@@ -168,16 +169,15 @@ public partial class ProjectsViewModel : ViewModelBase
     /// <summary>仅筛选已载入的项目，复用条目以保留地址编辑与账号选择状态。</summary>
     private void ApplyFilter()
     {
-        var filtered = Items.Where(item => (SelectedGroup is null || SelectedGroup.IsAll || item.GroupId == SelectedGroup.Id)
-            && ListSearch.Matches(
-            SearchText,
-            item.Name,
-            item.PathText,
-            item.OriginUrlDisplay,
-            item.RemoteHost,
-            item.ProtocolText,
-            item.BoundAccount?.DisplayAlias,
-            item.EffectiveAccount?.DisplayAlias)).ToList();
+        var query = SearchText?.Trim();
+        var group = SelectedGroup;
+        var all = group is null || group.IsAll;
+        // 无查询时跳过逐行 URL 解析与协议格式化。
+        IReadOnlyList<ProjectItemViewModel> filtered = all && string.IsNullOrEmpty(query) ? Items :
+            Items.Where(item => (all || item.GroupId == group!.Id)
+                && (string.IsNullOrEmpty(query) || ListSearch.Matches(query, item.Name, item.PathText,
+                    item.OriginUrlDisplay, item.RemoteHost, item.ProtocolText,
+                    item.BoundAccount?.DisplayAlias, item.EffectiveAccount?.DisplayAlias))).ToList();
         // 保留 ItemsSource，排序和元数据更新不重建整张列表。
         ListOrdering.Synchronize(FilteredItems, filtered);
         OnPropertyChanged(nameof(HasNoMatches));
@@ -229,7 +229,6 @@ public partial class ProjectsViewModel : ViewModelBase
         var selected = SelectedCloneAccount;
         IsCloneBusy = true;
         IsTransferBusy = true;
-        GroupPullDetails = string.Empty;
         _transferCancellation = new CancellationTokenSource();
         var succeeded = false;
         var message = string.Empty;
@@ -282,18 +281,23 @@ public partial class ProjectsViewModel : ViewModelBase
         if (!EnsureRepositoryAvailable(item, requireRemote: false)) return;
         var cancellationToken = operation.EnableCancellation();
         string message;
+        DomainError? metadataError = null;
         try
         {
+            var project = item.Project;
+            var account = await Task.Run(() => _effectiveAccountResolver.Resolve(project));
             item.OperationProgress = _localization.GetString("Projects.TransferRunning",
-                _effectiveAccountResolver.Resolve(item.Project)?.DisplayAlias ?? string.Empty);
+                account?.DisplayAlias ?? string.Empty);
             // 拉取目标可能是非 origin 跟踪远程，不能预先改写 origin 来匹配账号协议
-            var result = await _transferService.PullAsync(item.Project.Id, cancellationToken);
+            var result = await Task.Run(() => _transferService.PullAsync(project.Id, cancellationToken));
+            if (IsMetadataError(result.Error)) metadataError = result.Error;
             message = result.IsSuccess ? _localization.GetString("Projects.PullSuccess")
                 : _localization.GetString(result.Error!.Code, result.Error.Arguments.Cast<object>().ToArray());
         }
         catch (Exception) { message = _localization.GetString(cancellationToken.IsCancellationRequested ? "TRANSFER_CANCELLED" : "TRANSFER_FAILED"); }
         finally { operation.FinishCancellation(); }
-        try { await RefreshProjectAsync(item.Project.Id); }
+        // 传输服务已执行拉取前后检查，界面只需回读保存结果。
+        try { await RefreshProjectAsync(item.Project.Id, refreshMetadata: false, pullError: metadataError); }
         catch (Exception) { message += " " + _localization.GetString("Projects.TransferReloadFailed"); }
         Feedback = item.Name + "：" + message;
     }
@@ -342,7 +346,7 @@ public partial class ProjectsViewModel : ViewModelBase
             if (result.IsSuccess)
             {
                 Feedback = string.Empty;
-                await RefreshProjectAsync(item.Project.Id);
+                await RefreshProjectAsync(item.Project.Id, refreshMetadata: false);
             }
             else Feedback = _localization.GetString(result.Error!.Code, result.Error.Arguments);
         }
@@ -578,7 +582,7 @@ public partial class ProjectsViewModel : ViewModelBase
                 Feedback = string.Empty;
                 // 先保留用户已选择的绑定；地址协议变更必须再次确认，取消不撤销绑定。
                 // 本地 Git 仓库尚无远程地址时，提交身份仍可绑定，无需发起协议切换
-                if (hasRemote) await EnsureCompatibleProtocolAsync(item.Project.Id);
+                if (hasRemote) await EnsureCompatibleProtocolAsync(item.Project.Id, refreshAfterChange: false);
                 await RefreshProjectAsync(item.Project.Id);
             }
             else
@@ -679,7 +683,7 @@ public partial class ProjectsViewModel : ViewModelBase
     }
 
     /// <summary>协议不匹配时仅生成预览，明确确认后才写 origin；取消不执行网络测试或传输。</summary>
-    private async Task<bool> EnsureCompatibleProtocolAsync(Guid projectId)
+    private async Task<bool> EnsureCompatibleProtocolAsync(Guid projectId, bool refreshAfterChange = true)
     {
         var preview = await _bindingService.GetProtocolChangeAsync(projectId);
         if (!preview.IsSuccess)
@@ -702,7 +706,7 @@ public partial class ProjectsViewModel : ViewModelBase
             Feedback = _localization.GetString(result.Error!.Code, result.Error.Arguments.Cast<object>().ToArray());
             return false;
         }
-        await RefreshProjectAsync(projectId);
+        if (refreshAfterChange) await RefreshProjectAsync(projectId);
         return true;
     }
 
@@ -777,7 +781,7 @@ public partial class ProjectItemViewModel : ViewModelBase, IDisposable
         EffectiveAccount = project.IsLocalDirectory ? null : effectiveAccount;
         EffectiveReason = effectiveReason;
         AvailableAccounts = IncludeBoundAccount(availableAccounts, boundAccount);
-        SelectedBindingAccount = AvailableAccounts.FirstOrDefault(account => account.Id == boundAccount?.Id);
+        SelectedBindingAccount = boundAccount;
         _localization = localization;
         _localization.CultureChanged += OnCultureChanged;
     }
@@ -786,9 +790,9 @@ public partial class ProjectItemViewModel : ViewModelBase, IDisposable
 
     public void Dispose() => _localization.CultureChanged -= OnCultureChanged;
 
+    // 绑定对象和已启用选项来自同一轮账号快照；仅需补入已停用的绑定。
     private static IReadOnlyList<Account> IncludeBoundAccount(IReadOnlyList<Account> choices, Account? boundAccount)
-        => boundAccount is not null && !choices.Any(account => account.Id == boundAccount.Id)
-            ? [.. choices, boundAccount] : choices;
+        => boundAccount is { Enabled: false } ? [.. choices, boundAccount] : choices;
 
     public string Name => Project.Name;
 
@@ -801,7 +805,14 @@ public partial class ProjectItemViewModel : ViewModelBase, IDisposable
     /// <summary>展示远程地址时隐藏旧数据中可能存在的 HTTPS 用户信息或 Token。</summary>
     public string OriginUrlDisplay => SanitizeHttpUserInfo(Project.OriginUrl);
 
-    public string ProtocolText => Project.RemoteProtocol.ToString().ToUpperInvariant();
+    public string ProtocolText => Project.RemoteProtocol switch
+    {
+        RemoteProtocol.Ssh => "SSH",
+        RemoteProtocol.Https => "HTTPS",
+        RemoteProtocol.Http => "HTTP",
+        RemoteProtocol.File => "FILE",
+        _ => "UNKNOWN",
+    };
 
     public string PathText => Project.RepositoryPath;
 

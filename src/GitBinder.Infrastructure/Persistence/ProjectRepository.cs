@@ -46,6 +46,14 @@ public sealed class ProjectRepository : IProjectRepository
         return result;
     }
 
+    public async Task<int> CountAsync(CancellationToken ct = default)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM projects";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(ct));
+    }
+
     public async Task<Project?> FindByPathAsync(string canonicalPath, CancellationToken ct = default)
     {
         using var connection = _db.OpenConnection();

@@ -15,8 +15,9 @@ public sealed class ListOrderService(ISettingsRepository settings)
         Guid[] order;
         try { order = JsonSerializer.Deserialize<Guid[]>(json) ?? []; }
         catch (JsonException) { return items; }
-        var ranks = order.Distinct().Select((id, index) => (id, index))
-            .ToDictionary(entry => entry.id, entry => entry.index);
+        if (order.Length == 0) return items;
+        var ranks = new Dictionary<Guid, int>(order.Length);
+        for (var i = 0; i < order.Length; i++) ranks.TryAdd(order[i], i);
         // 已删除的 ID 自动忽略，新条目按原查询顺序追加到已排序条目之后。
         return items.OrderBy(item => ranks.GetValueOrDefault(getId(item), int.MaxValue)).ToArray();
     }

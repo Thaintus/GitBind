@@ -5,11 +5,9 @@ namespace GitBinder.Desktop.ViewModels;
 public partial class AccountsViewModel : IListOrderHost
 {
     private readonly ListOrderService? _listOrder;
-    private bool _isOrderSaving;
-    private bool _isAccountEditorOpen;
 
     public bool CanReorder(ListOrderScope scope, object item) => scope == ListOrderScope.Accounts
-        && _listOrder is not null && !_isOrderSaving && !_isAccountEditorOpen && _loadGate.CurrentCount > 0
+        && _listOrder is not null && !IsAccountBusy && _loadGate.CurrentCount > 0
         && (_projects?.CanManageGroups ?? true)
         && item is AccountItemViewModel row && Items.Contains(row) && FilteredItems.Contains(row);
 
@@ -29,7 +27,7 @@ public partial class AccountsViewModel : IListOrderHost
         IReadOnlyList<AccountItemViewModel> preview)
     {
         if (!CanReorder(scope, source) || !Items.SequenceEqual(all, ReferenceEqualityComparer.Instance)) return false;
-        _isOrderSaving = true;
+        IsAccountBusy = true;
         await _loadGate.WaitAsync();
         try
         {
@@ -42,7 +40,7 @@ public partial class AccountsViewModel : IListOrderHost
             return true;
         }
         catch (Exception) { ReportReorderFailure(); return false; }
-        finally { _loadGate.Release(); _isOrderSaving = false; }
+        finally { _loadGate.Release(); IsAccountBusy = false; }
     }
 
     public void ReportReorderFailure() => Feedback = _localization.GetString("Common.Reorder.Failed");

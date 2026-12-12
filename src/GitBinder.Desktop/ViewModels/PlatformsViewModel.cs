@@ -5,6 +5,7 @@ using GitBinder.Application.Accounts;
 using GitBinder.Application.Common;
 using GitBinder.Application.Settings;
 using GitBinder.Domain.Accounts;
+using GitBinder.Domain.Common;
 
 namespace GitBinder.Desktop.ViewModels;
 
@@ -48,6 +49,11 @@ public partial class PlatformsViewModel : ViewModelBase
     [NotifyCanExecuteChangedFor(nameof(StartEditCommand))]
     private bool _isEditorOpen;
 
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(NewCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartEditCommand))]
+    private bool _isPlatformBusy;
+
     public PlatformsViewModel(PlatformService platformService, ILocalizationService localization,
         Func<string, string, string, Func<string, string, Task<string?>>, Task<bool>>? editPlatform = null,
         ListOrderService? listOrder = null)
@@ -73,15 +79,8 @@ public partial class PlatformsViewModel : ViewModelBase
                 return _listOrder is null ? baseline
                     : await _listOrder.ApplyAsync(ListOrderScope.Platforms, baseline, platform => platform.Id);
             });
-            var existing = Items.ToDictionary(item => item.Platform.Id);
-            var next = new List<PlatformItemViewModel>(all.Count);
-            foreach (var p in all)
-            {
-                if (existing.TryGetValue(p.Id, out var item)) item.ApplySnapshot(p);
-                else item = new PlatformItemViewModel(p, _localization);
-                next.Add(item);
-            }
-            ListOrdering.Synchronize(Items, next);
+            ListOrdering.RefreshRows(Items, all, item => item.Platform.Id, platform => platform.Id,
+                (item, platform) => item.ApplySnapshot(platform), platform => new PlatformItemViewModel(platform, _localization));
 
             HasItems = Items.Count > 0;
             ApplyFilter();
@@ -102,12 +101,13 @@ public partial class PlatformsViewModel : ViewModelBase
     private void ApplyFilter()
     {
         // 未手动排序时沿用默认顺序；手动排序后优先保留用户的顺序。
-        ListOrdering.Synchronize(FilteredItems, Items.Where(item => ListSearch.Matches(
-            SearchText, item.Name, item.Host)).ToList());
+        var query = SearchText?.Trim();
+        ListOrdering.Synchronize(FilteredItems, string.IsNullOrEmpty(query) ? Items :
+            Items.Where(item => ListSearch.Matches(query, item.Name, item.Host)).ToList());
         OnPropertyChanged(nameof(HasNoMatches));
     }
 
-    private bool CanOpenEditor() => !IsEditorOpen && !_isOrderSaving && !_isPlatformOperation;
+    private bool CanOpenEditor() => !IsEditorOpen && !IsPlatformBusy;
 
     [RelayCommand(CanExecute = nameof(CanOpenEditor))]
     private Task NewAsync() => OpenEditorAsync(null);
@@ -118,25 +118,26 @@ public partial class PlatformsViewModel : ViewModelBase
 
     private async Task OpenEditorAsync(PlatformItemViewModel? item)
     {
-        if (IsEditorOpen || _isOrderSaving || _isPlatformOperation) return;
+        if (!CanOpenEditor()) return;
         IsEditorOpen = true;
         Feedback = string.Empty;
-        bool saved;
         try
         {
-            saved = await _editPlatform(
+            var saved = await _editPlatform(
                 _localization.GetString(item is null ? "Platforms.Editor.New" : "Platforms.Editor.Edit"),
                 item?.Name ?? string.Empty, item?.Host ?? string.Empty,
                 (name, host) => SavePlatformAsync(item?.Platform.Id, name, host));
+            if (saved) await ReloadAfterSaveAsync();
         }
         catch (Exception)
         {
             Feedback = _localization.GetString("Platforms.Editor.OpenFailed");
-            return;
         }
         finally { IsEditorOpen = false; }
+    }
 
-        if (!saved) return;
+    private async Task ReloadAfterSaveAsync()
+    {
         try { await LoadAsync(); }
         catch (Exception)
         {
@@ -149,9 +150,9 @@ public partial class PlatformsViewModel : ViewModelBase
     {
         try
         {
-            var result = id is Guid editingId
-                ? await _platformService.UpdateAsync(editingId, name, host)
-                : await _platformService.CreateAsync(name, host);
+            var result = await Task.Run(() => id is Guid editingId
+                ? _platformService.UpdateAsync(editingId, name, host)
+                : _platformService.CreateAsync(name, host));
             return result.IsSuccess ? null : _localization.GetString(result.Error!.Code, result.Error.Arguments);
         }
         catch (Exception)
@@ -162,62 +163,52 @@ public partial class PlatformsViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private async Task DeleteAsync(PlatformItemViewModel? item)
+    private Task DeleteAsync(PlatformItemViewModel? item)
     {
-        if (item is null || _isOrderSaving || _isPlatformOperation || IsEditorOpen)
-        {
-            return;
-        }
-
-        _isPlatformOperation = true;
-        try
-        {
-            var confirmed = await DialogHelper.ConfirmAsync(
-                _localization.GetString("Common.Confirm"),
-                _localization.GetString("Platforms.Delete.Confirm", item.Name),
-                _localization.GetString("Common.Delete"));
-            if (!confirmed) return;
-
-            var result = await _platformService.DeleteAsync(item.Platform.Id);
-            if (result.IsSuccess)
-                await LoadAsync();
-            else
-                Feedback = _localization.GetString(result.Error!.Code, result.Error.Arguments);
-        }
-        finally { _isPlatformOperation = false; }
+        if (item is null) return Task.CompletedTask;
+        var id = item.Platform.Id;
+        return ApplyChangeAsync(() => _platformService.DeleteAsync(id),
+            _localization.GetString("Platforms.Delete.Confirm", item.Name));
     }
 
     [RelayCommand]
-    private async Task ToggleEnabledAsync(PlatformItemViewModel? item)
+    private Task ToggleEnabledAsync(PlatformItemViewModel? item)
     {
-        if (item is null || _isOrderSaving || _isPlatformOperation || IsEditorOpen)
-        {
-            return;
-        }
-
-        _isPlatformOperation = true;
-        try
-        {
-            var result = await _platformService.SetEnabledAsync(item.Platform.Id, !item.Platform.Enabled);
-            if (result.IsSuccess)
-                await LoadAsync();
-            else
-                Feedback = _localization.GetString(result.Error!.Code, result.Error.Arguments);
-        }
-        finally { _isPlatformOperation = false; }
+        if (item is null) return Task.CompletedTask;
+        var id = item.Platform.Id;
+        var enabled = !item.Enabled;
+        return ApplyChangeAsync(() => _platformService.SetEnabledAsync(id, enabled));
     }
 
     [RelayCommand]
-    private async Task RestoreDefaultsAsync()
+    private Task RestoreDefaultsAsync() => ApplyChangeAsync(async () =>
     {
-        if (_isOrderSaving || _isPlatformOperation || IsEditorOpen) return;
-        _isPlatformOperation = true;
+        await _platformService.RestoreDefaultsAsync();
+        return Result.Success();
+    });
+
+    private async Task ApplyChangeAsync(Func<Task<Result>> change, string? deleteConfirmation = null)
+    {
+        if (!CanOpenEditor()) return;
+        IsPlatformBusy = true;
         try
         {
-            await _platformService.RestoreDefaultsAsync();
-            await LoadAsync();
+            if (deleteConfirmation is not null && !await DialogHelper.ConfirmAsync(
+                _localization.GetString("Common.Confirm"), deleteConfirmation,
+                _localization.GetString("Common.Delete"))) return;
+
+            Feedback = string.Empty;
+            var result = await Task.Run(change);
+            if (result.IsSuccess)
+                await ReloadAfterSaveAsync();
+            else
+                Feedback = _localization.GetString(result.Error!.Code, result.Error.Arguments);
         }
-        finally { _isPlatformOperation = false; }
+        catch (Exception)
+        {
+            Feedback = _localization.GetString("Platforms.Editor.SaveFailed");
+        }
+        finally { IsPlatformBusy = false; }
     }
 }
 
@@ -259,8 +250,11 @@ public sealed class PlatformItemViewModel : ViewModelBase
         if (replaced) OnPropertyChanged(nameof(Platform));
         if (old.Name != _display.Name) OnPropertyChanged(nameof(Name));
         if (old.Host != _display.Host) OnPropertyChanged(nameof(Host));
-        if (old.Enabled != _display.Enabled) OnPropertyChanged(nameof(Enabled));
-        RefreshLocalization();
+        if (old.Enabled != _display.Enabled)
+        {
+            OnPropertyChanged(nameof(Enabled));
+            RefreshLocalization();
+        }
     }
 
     public void RefreshLocalization()

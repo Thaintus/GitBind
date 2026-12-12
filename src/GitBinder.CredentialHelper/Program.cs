@@ -1,6 +1,4 @@
-﻿using GitBinder.Application;
-using GitBinder.Application.Accounts;
-using GitBinder.Application.Bindings;
+﻿using GitBinder.Application.Accounts;
 using GitBinder.Application.Security;
 using GitBinder.Domain.Accounts;
 using GitBinder.Infrastructure;
@@ -19,25 +17,20 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        // 打印调试信息到 stderr，避免污染 stdout 协议输出。
-        // Git 会把 get/store/erase 追加到 credential.helper 配置的命令之后。
+        // 凭据由 GUI 管理，Git 回调 store/erase 时无需初始化服务或触碰数据库。
         var operation = args.FirstOrDefault(arg => arg is "get" or "store" or "erase") ?? "get";
+        if (operation != "get") return 0;
 
         try
         {
-            var (services, accountRepository, secretStore) = Build();
-
-            switch (operation)
-            {
-                case "get":
-                    return await GetAsync(accountRepository, secretStore, args);
-                case "store":
-                    return 0; // V1 不实现 store（凭据由 GUI 管理）。
-                case "erase":
-                    return 0;
-                default:
-                    return 0;
-            }
+            var dataPath = PlatformPaths.CreateApplicationDataPath();
+            using var provider = new ServiceCollection()
+                .AddInfrastructure(dataPath.DatabasePath)
+                .AddPlatform()
+                .BuildServiceProvider();
+            provider.GetRequiredService<DatabaseInitializer>().Initialize();
+            return await GetAsync(provider.GetRequiredService<IAccountRepository>(),
+                provider.GetRequiredService<ISecretStore>(), args);
         }
         catch (Exception ex)
         {
@@ -52,8 +45,7 @@ internal static class Program
         IReadOnlyList<string> args)
     {
         // 读取 stdin 的 key=value 对（Git Credential Protocol）。
-        var request = ParseStdin();
-        var host = GetValue(request, "host");
+        var host = ReadHost();
 
         // 指定账号。
         var accountId = GetAccountId(args);
@@ -88,9 +80,10 @@ internal static class Program
         return 0;
     }
 
-    private static Dictionary<string, string> ParseStdin()
+    private static string ReadHost()
     {
-        var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        // 读到请求末尾，仅保留用于账号匹配的 host。
+        var host = string.Empty;
         string? line;
         while ((line = Console.ReadLine()) is not null)
         {
@@ -100,17 +93,14 @@ internal static class Program
             }
 
             var idx = line.IndexOf('=');
-            if (idx > 0)
+            if (idx > 0 && line.AsSpan(0, idx).Trim().Equals("host", StringComparison.OrdinalIgnoreCase))
             {
-                result[line[..idx].Trim()] = line[(idx + 1)..].Trim();
+                host = line[(idx + 1)..].Trim();
             }
         }
 
-        return result;
+        return host;
     }
-
-    private static string GetValue(Dictionary<string, string> request, string key)
-        => request.TryGetValue(key, out var value) ? value : string.Empty;
 
     private static Guid? GetAccountId(IReadOnlyList<string> args)
     {
@@ -140,24 +130,5 @@ internal static class Program
         var accounts = await accountRepository.GetAllAsync();
         return accounts.FirstOrDefault(a =>
             string.Equals(a.Host, host, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static (IServiceProvider, IAccountRepository, ISecretStore) Build()
-    {
-        // 必须与桌面端共享平台路径；macOS 使用 Library/Application Support。
-        var dataPath = PlatformPaths.CreateApplicationDataPath();
-
-        var services = new ServiceCollection();
-        services.AddApplication();
-        services.AddInfrastructure(dataPath.DatabasePath);
-        services.AddPlatform();
-
-        var provider = services.BuildServiceProvider();
-        var initializer = provider.GetRequiredService<DatabaseInitializer>();
-        initializer.Initialize();
-
-        var accountRepository = provider.GetRequiredService<IAccountRepository>();
-        var secretStore = provider.GetRequiredService<ISecretStore>();
-        return (provider, accountRepository, secretStore);
     }
 }

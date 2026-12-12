@@ -166,12 +166,21 @@ public sealed class ProjectOperationConcurrencyViewModelTests
             var draftPath = Path.Combine(second.PathText, "not-saved");
             second.EditingOriginUrl = draftOrigin;
             second.EditingPath = draftPath;
+            var activeProgress = first.OperationProgress;
+            var otherBusyChanges = 0;
+            second.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(ProjectItemViewModel.IsBusy)) otherBusyChanges++;
+            };
 
             await f.ViewModel.LoadAsync().WaitAsync(Timeout);
 
             Assert.Same(first, f.FirstItem);
             Assert.Same(second, f.SecondItem);
             Assert.True(first.IsBusy);
+            Assert.Equal(activeProgress, first.OperationProgress);
+            Assert.True(first.CanCancelOperation);
+            Assert.Equal(0, otherBusyChanges);
             Assert.True(second.IsRemoteEditorOpen);
             Assert.True(second.IsPathEditorOpen);
             Assert.Equal(draftOrigin, second.EditingOriginUrl);

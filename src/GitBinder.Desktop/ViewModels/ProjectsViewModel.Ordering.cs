@@ -65,9 +65,9 @@ public partial class ProjectsViewModel : IListOrderHost
             var previewIds = preview.Where(group => group.Id.HasValue).Select(group => group.Id!.Value).ToArray();
             await Task.Run(() => _listOrder!.SaveVisibleAsync(ListOrderScope.Groups, originalIds, originalIds, previewIds));
             // 分组预览已经显示最终顺序；保存后才同步各项目的下拉框，不改分组归属。
-            var ungrouped = new ProjectGroupItemViewModel(null, _localization.GetString("Groups.Ungrouped"), 0, false);
-            var choices = new[] { ungrouped }.Concat(Groups.Where(group => group.Id.HasValue)).ToArray();
-            foreach (var item in Items) item.SetGroups(choices, item.GroupId);
+            var ungrouped = Groups.FirstOrDefault(group => !group.IsAll && group.Id is null)
+                ?? new ProjectGroupItemViewModel(null, _localization.GetString("Groups.Ungrouped"), 0, false);
+            UpdateGroupChoices(ungrouped, Groups, item => item.GroupId);
             return true;
         }
         catch (Exception) { ReportReorderFailure(); return false; }

@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace GitBinder.Application.Common;
 
 /// <summary>
@@ -47,5 +49,8 @@ public interface ICommandExecutor
 public sealed class CommandExecutionOptions
 {
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(30);
-    public IReadOnlyDictionary<string, string?> Environment { get; init; } = new Dictionary<string, string?>();
+    public IReadOnlyDictionary<string, string?> Environment { get; init; } = ReadOnlyDictionary<string, string?>.Empty;
+
+    /// <summary>仅在调用方不消费命令输出时启用。stdout 仍排空，stderr 始终保留。</summary>
+    public bool DiscardStandardOutput { get; init; }
 }

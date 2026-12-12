@@ -10,6 +10,7 @@ using GitBinder.Infrastructure.Common;
 using GitBinder.Infrastructure.Git;
 using GitBinder.Infrastructure.Persistence;
 using GitBinder.Infrastructure.Ssh;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace GitBinder.Infrastructure;
@@ -66,97 +67,27 @@ public sealed class DatabaseInitializer
 
     public void Initialize()
     {
+        // Schema 已幂等创建全部表和索引（包括分组），这里只补历史库缺失的字段。
         _db.EnsureCreated();
-        MigrateAccountsPlatform();
-        MigratePlatformsSortOrder();
-        MigratePlatformsEnabled();
-        MigrateProjectGroups();
-        MigrateRepositoryEmailConfigSnapshot();
-    }
-
-    /// <summary>旧快照仅补可空邮箱 JSON 列，保留旧 user_email 及原始快照内容。</summary>
-    private void MigrateRepositoryEmailConfigSnapshot()
-    {
         using var connection = _db.OpenConnection();
-        if (!TableExists(connection, "repository_snapshots") ||
-            ColumnExists(connection, "repository_snapshots", "email_config_json"))
-        {
-            return;
-        }
-
-        using var command = connection.CreateCommand();
-        command.CommandText = "ALTER TABLE repository_snapshots ADD COLUMN email_config_json TEXT NULL";
-        command.ExecuteNonQuery();
+        MigrateAccountsPlatform(connection);
+        AddColumnIfMissing(connection, "platforms", "sort_order", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing(connection, "platforms", "enabled", "INTEGER NOT NULL DEFAULT 1");
+        AddColumnIfMissing(connection, "repository_snapshots", "email_config_json", "TEXT NULL");
     }
 
-    /// <summary>分组表只增不改，兼容旧库且可重复执行。</summary>
-    private void MigrateProjectGroups()
+    private static void AddColumnIfMissing(SqliteConnection connection, string table, string column, string definition)
     {
-        using var connection = _db.OpenConnection();
+        if (ColumnExists(connection, table, column)) return;
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            CREATE TABLE IF NOT EXISTS project_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE);
-            CREATE TABLE IF NOT EXISTS project_group_members (
-                project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
-                group_id TEXT NOT NULL REFERENCES project_groups(id) ON DELETE CASCADE);
-            CREATE INDEX IF NOT EXISTS idx_project_group_members_group_id ON project_group_members(group_id);
-            """;
+        command.CommandText = $"ALTER TABLE {table} ADD COLUMN {column} {definition}";
         command.ExecuteNonQuery();
-    }
-
-    /// <summary>
-    /// 旧库迁移：早期 platforms 表没有 sort_order。
-    /// 显式补列后，PlatformRepository 即可按稳定字段顺序读取。
-    /// </summary>
-    private void MigratePlatformsSortOrder()
-    {
-        using var connection = _db.OpenConnection();
-        if (!TableExists(connection, "platforms") || ColumnExists(connection, "platforms", "sort_order"))
-        {
-            return;
-        }
-
-        using var command = connection.CreateCommand();
-        command.CommandText = "ALTER TABLE platforms ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0";
-        command.ExecuteNonQuery();
-    }
-
-    /// <summary>旧库迁移：platforms 表补 enabled 列。</summary>
-    private void MigratePlatformsEnabled()
-    {
-        using var connection = _db.OpenConnection();
-        if (!TableExists(connection, "platforms"))
-        {
-            return;
-        }
-
-        if (ColumnExists(connection, "platforms", "enabled"))
-        {
-            return;
-        }
-
-        using var command = connection.CreateCommand();
-        command.CommandText = "ALTER TABLE platforms ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1";
-        command.ExecuteNonQuery();
-    }
-
-    private static bool TableExists(Microsoft.Data.Sqlite.SqliteConnection connection, string table)
-    {
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $t";
-        command.Parameters.AddWithValue("$t", table);
-        var result = command.ExecuteScalar();
-        return Convert.ToInt32(result) > 0;
     }
 
     /// <summary>旧库迁移：accounts.platform（整数枚举）→ platform_id/platform_name。</summary>
-    private void MigrateAccountsPlatform()
+    private static void MigrateAccountsPlatform(SqliteConnection connection)
     {
-        using var connection = _db.OpenConnection();
-
-        var hasOld = ColumnExists(connection, "accounts", "platform");
-        var hasNew = ColumnExists(connection, "accounts", "platform_id");
-        if (!hasOld || hasNew)
+        if (!ColumnExists(connection, "accounts", "platform") || ColumnExists(connection, "accounts", "platform_id"))
         {
             return; // 无需迁移。
         }
@@ -210,7 +141,7 @@ public sealed class DatabaseInitializer
         command.ExecuteNonQuery();
     }
 
-    private static bool ColumnExists(Microsoft.Data.Sqlite.SqliteConnection connection, string table, string column)
+    private static bool ColumnExists(SqliteConnection connection, string table, string column)
     {
         using var command = connection.CreateCommand();
         command.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $col";

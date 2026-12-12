@@ -6,11 +6,9 @@ public partial class PlatformsViewModel : IListOrderHost
 {
     private readonly ListOrderService? _listOrder;
     private readonly SemaphoreSlim _orderGate = new(1, 1);
-    private bool _isOrderSaving;
-    private bool _isPlatformOperation;
 
     public bool CanReorder(ListOrderScope scope, object item) => scope == ListOrderScope.Platforms
-        && _listOrder is not null && !_isOrderSaving && !_isPlatformOperation && !IsEditorOpen
+        && _listOrder is not null && CanOpenEditor()
         && _orderGate.CurrentCount > 0
         && item is PlatformItemViewModel row && Items.Contains(row) && FilteredItems.Contains(row);
 
@@ -30,7 +28,7 @@ public partial class PlatformsViewModel : IListOrderHost
         IReadOnlyList<PlatformItemViewModel> preview)
     {
         if (!CanReorder(scope, source) || !Items.SequenceEqual(all, ReferenceEqualityComparer.Instance)) return false;
-        _isOrderSaving = true;
+        IsPlatformBusy = true;
         await _orderGate.WaitAsync();
         try
         {
@@ -43,7 +41,7 @@ public partial class PlatformsViewModel : IListOrderHost
             return true;
         }
         catch (Exception) { ReportReorderFailure(); return false; }
-        finally { _orderGate.Release(); _isOrderSaving = false; }
+        finally { _orderGate.Release(); IsPlatformBusy = false; }
     }
 
     public void ReportReorderFailure() => Feedback = _localization.GetString("Common.Reorder.Failed");

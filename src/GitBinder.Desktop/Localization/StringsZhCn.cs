@@ -116,7 +116,7 @@ internal static class StringsZhCn
         ["Projects.OpenDirectory"] = "打开项目文件夹",
         ["PROJECT_OPEN_DIRECTORY_FAILED"] = "无法打开项目文件夹，请检查目录是否存在及系统文件管理器是否可用。",
         ["PULL_FAILED"] = "拉取未完成：可能是网络/认证失败、超时或分支已分叉。请在终端/IDE 中检查；未自动重置、变基或生成合并提交。",
-        ["PULL_METADATA_FAILED"] = "代码已更新，但项目信息刷新未完成，请重新进入项目页。",
+        ["PULL_METADATA_FAILED"] = "代码已更新，但项目信息刷新未完成，请点击项目名后的刷新按钮。",
         ["Common.Save"] = "保存",
         ["Common.Cancel"] = "取消",
         ["Common.Confirm"] = "确认",

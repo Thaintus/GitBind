@@ -87,7 +87,8 @@ public static class DialogHelper
             return null;
         }
 
-        return files[0].TryGetLocalPath();
+        using var file = files[0];
+        return file.TryGetLocalPath();
     }
 
     /// <summary>选择目录，返回路径或 null。</summary>
@@ -111,7 +112,8 @@ public static class DialogHelper
             return null;
         }
 
-        return folders[0].TryGetLocalPath();
+        using var folder = folders[0];
+        return folder.TryGetLocalPath();
     }
 
     /// <summary>由活动窗口承载确认；嵌套确认取消时不影响下面的编辑窗口。</summary>

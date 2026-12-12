@@ -11,6 +11,8 @@ public interface IBindingRepository
 
     Task<IReadOnlyList<Binding>> GetAllAsync(CancellationToken ct = default);
 
+    async Task<int> CountAsync(CancellationToken ct = default) => (await GetAllAsync(ct)).Count;
+
     Task<IReadOnlyList<Binding>> GetByAccountIdAsync(Guid accountId, CancellationToken ct = default);
 
     Task<int> CountByAccountIdAsync(Guid accountId, CancellationToken ct = default);

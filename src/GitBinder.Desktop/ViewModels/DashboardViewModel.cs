@@ -44,11 +44,9 @@ public partial class DashboardViewModel : ViewModelBase
         {
             var snapshot = await Task.Run(async () =>
             {
-                var accounts = await _accountRepository.GetAllAsync();
-                var projects = await _projectRepository.GetAllAsync();
-                var bindings = await _bindingRepository.GetAllAsync();
-                return (Accounts: accounts.Count, Projects: projects.Count, Bindings: bindings.Count,
-                    DefaultAlias: accounts.FirstOrDefault(account => account.IsDefault && account.Enabled)?.DisplayAlias ?? string.Empty);
+                var accounts = await _accountRepository.GetSummaryAsync();
+                return (Accounts: accounts.Count, Projects: await _projectRepository.CountAsync(),
+                    Bindings: await _bindingRepository.CountAsync(), DefaultAlias: accounts.DefaultAlias);
             });
             AccountCount = snapshot.Accounts;
             ProjectCount = snapshot.Projects;

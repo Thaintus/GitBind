@@ -64,8 +64,7 @@ public sealed class AccountService
             return Result<Account>.Failure(new DomainError("ACCOUNT_USERNAME_REQUIRED"));
         }
 
-        var existing = await _repository.GetAllAsync(ct);
-        var isFirst = existing.Count == 0;
+        var isFirst = (await _repository.GetSummaryAsync(ct)).Count == 0;
 
         var account = AccountFactory.Create(
             input.Username,

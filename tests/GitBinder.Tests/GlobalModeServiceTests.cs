@@ -4,6 +4,7 @@ using GitBinder.Application.Projects;
 using GitBinder.Application.Security;
 using GitBinder.Domain.Accounts;
 using GitBinder.Domain.Bindings;
+using GitBinder.Domain.Common;
 using GitBinder.Domain.Projects;
 using GitBinder.Tests.Fakes;
 
@@ -114,6 +115,81 @@ public class GlobalModeServiceTests
         Assert.True(disabled.IsSuccess);
         Assert.Equal(globalConfig.CurrentSnapshot, globalConfig.RestoredSnapshot);
         Assert.Null(settingsRepo.GetAsync("global_mode.git_config_snapshot").GetAwaiter().GetResult());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("{\"UserName\":\"private value\"")]
+    [InlineData("{\"UserName\":null,\"UserEmail\":null,\"SshCommand\":null,\"CredentialHelpers\":[null]}")]
+    [InlineData("{\"UserName\":null,\"UserEmail\":null,\"SshCommand\":null,\"EmailConfig\":{}}")]
+    public async Task DamagedSnapshot_BlocksAllWritesAndPreservesSettings(string json)
+    {
+        var accounts = new FakeAccountRepository();
+        var current = new Account();
+        var target = new Account();
+        await accounts.AddAsync(current);
+        await accounts.AddAsync(target);
+        var settings = new FakeSettingsRepository();
+        await settings.SetAsync("global_mode.enabled", "true");
+        await settings.SetAsync("global_mode.account_id", current.Id.ToString());
+        await settings.SetAsync("global_mode.git_config_snapshot", json);
+        var git = new FakeGlobalGitConfigApplier();
+        var service = new GlobalModeService(settings, accounts, new RejectRepositoryWrites(), git);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.EnableAsync(target.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SwitchAccountAsync(target.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.EnsureAppliedAsync());
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => service.DisableAsync());
+
+        Assert.DoesNotContain("private value", error.ToString());
+        Assert.Null(git.AppliedAccount);
+        Assert.Null(git.RestoredSnapshot);
+        Assert.Equal(json, await settings.GetAsync("global_mode.git_config_snapshot"));
+        var config = await service.GetConfigAsync();
+        Assert.True(config.Enabled);
+        Assert.Equal(current.Id, config.GlobalAccountId);
+    }
+
+    [Fact]
+    public async Task Disable_NoSnapshotPreservesGlobalValuesAndIsIdempotent()
+    {
+        var settings = new FakeSettingsRepository();
+        var accounts = new FakeAccountRepository();
+        var git = new FakeGlobalGitConfigApplier();
+        await settings.SetAsync("global_mode.enabled", "true");
+        var service = new GlobalModeService(settings, accounts, globalGitConfigApplier: git);
+
+        Assert.True((await service.DisableAsync()).IsSuccess);
+        Assert.False((await service.GetConfigAsync()).Enabled);
+        Assert.Null(git.RestoredSnapshot);
+
+        var again = new GlobalModeService(settings, accounts, new RejectRepositoryWrites(), git);
+        Assert.True((await again.DisableAsync()).IsSuccess);
+        Assert.Null(git.RestoredSnapshot);
+    }
+
+    [Fact]
+    public async Task Disable_RestoresLegacySnapshotWithoutOptionalFields()
+    {
+        var settings = new FakeSettingsRepository();
+        await settings.SetAsync("global_mode.git_config_snapshot",
+            """{"UserName":"Original","UserEmail":null,"SshCommand":null}""");
+        var git = new FakeGlobalGitConfigApplier();
+        var service = new GlobalModeService(settings, new FakeAccountRepository(), globalGitConfigApplier: git);
+
+        Assert.True((await service.DisableAsync()).IsSuccess);
+        Assert.Equal(new GlobalGitConfigSnapshot("Original", null, null), git.RestoredSnapshot);
+    }
+
+    private sealed class RejectRepositoryWrites : IGlobalModeApplier
+    {
+        public Task<Result> ApplyGlobalAccountAsync(Account account, CancellationToken ct = default)
+            => throw new NotSupportedException();
+
+        public Task<Result> RestoreBoundAccountsAsync(CancellationToken ct = default)
+            => throw new NotSupportedException();
     }
 
     [Fact]

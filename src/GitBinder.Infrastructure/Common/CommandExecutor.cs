@@ -75,14 +75,14 @@ public sealed class CommandExecutor : ICommandExecutor
             started = true;
 
             // 并发读取原始文本，不按行重写换行符，保留 Git 配置的 NUL 分隔和多行值
-            stdout = process.StandardOutput.ReadToEndAsync();
+            stdout = options?.DiscardStandardOutput == true
+                ? DrainOutputAsync(process.StandardOutput.BaseStream)
+                : process.StandardOutput.ReadToEndAsync();
             stderr = process.StandardError.ReadToEndAsync();
             process.StandardInput.Close();
 
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeoutCts.CancelAfter(options?.Timeout ?? _defaultTimeout);
-
-            await Task.WhenAll(process.WaitForExitAsync(), stdout, stderr).WaitAsync(timeoutCts.Token);
+            await Task.WhenAll(process.WaitForExitAsync(), stdout, stderr)
+                .WaitAsync(options?.Timeout ?? _defaultTimeout, cancellationToken).ConfigureAwait(false);
 
             return new CommandResult
             {
@@ -91,31 +91,38 @@ public sealed class CommandExecutor : ICommandExecutor
                 StdErr = await stderr,
             };
         }
-        catch (OperationCanceledException)
-        {
-            var stopped = !started || await StopAndWaitAsync(process, stdout, stderr);
-            return new CommandResult
-            {
-                ExitCode = -1,
-                TerminationUnconfirmed = !stopped,
-                StdErr = !stopped ? "Command termination could not be confirmed."
-                    : cancellationToken.IsCancellationRequested ? "Command cancelled." : "Command timed out.",
-            };
-        }
         catch (Exception ex)
         {
             // 启动后的读写异常同样要结束本次进程，不能把仍在写仓库的任务遗留在后台
-            var stopped = !started || await StopAndWaitAsync(process, stdout, stderr);
+            var stopped = !started || await StopAndWaitAsync(process, stdout, stderr).ConfigureAwait(false);
             return new CommandResult
             {
                 ExitCode = -1,
                 TerminationUnconfirmed = !stopped,
-                StdErr = stopped ? ex.Message : "Command termination could not be confirmed.",
+                StdErr = !stopped ? "Command termination could not be confirmed." : ex switch
+                {
+                    OperationCanceledException or TimeoutException =>
+                        cancellationToken.IsCancellationRequested ? "Command cancelled." : "Command timed out.",
+                    _ => ex.Message,
+                },
             };
+        }
+        finally
+        {
+            // 手动读取的管道在进程及取消清理收尾后释放，不能在 Kill 前关闭。
+            if (stdout is not null) process.StandardOutput.Dispose();
+            if (stderr is not null) process.StandardError.Dispose();
         }
     }
 
-    private static async Task<bool> StopAndWaitAsync(Process process, Task<string>? stdout, Task<string>? stderr)
+    private static async Task<string> DrainOutputAsync(Stream stream)
+    {
+        // 只需要退出状态时也要持续读取，避免子进程写满管道而阻塞。
+        await stream.CopyToAsync(Stream.Null, 8192).ConfigureAwait(false);
+        return string.Empty;
+    }
+
+    private static async Task<bool> StopAndWaitAsync(Process process, Task? stdout, Task? stderr)
     {
         try
         {
@@ -124,9 +131,8 @@ public sealed class CommandExecutor : ICommandExecutor
                 process.Kill(entireProcessTree: true);
             }
             // Kill 是异步终止请求，等待退出和输出收尾后调用方才能释放仓库占用与临时配置
-            using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            await Task.WhenAll(process.WaitForExitAsync(), stdout ?? Task.FromResult(string.Empty),
-                stderr ?? Task.FromResult(string.Empty)).WaitAsync(cleanupTimeout.Token);
+            await Task.WhenAll(process.WaitForExitAsync(), stdout ?? Task.CompletedTask,
+                stderr ?? Task.CompletedTask).WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
             return true;
         }
         catch

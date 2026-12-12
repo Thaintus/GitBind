@@ -158,6 +158,17 @@ public sealed class AccountProjectOperationCoordinationTests
         Assert.False(f.Projects.HasPendingOperations);
         Assert.True(f.Projects.TryBeginExternalOperation());
         f.Projects.EndExternalOperation();
+
+        // 上次已保存并不意味着本次校验失败也需重新读取账号和项目。
+        var reads = f.Settings.GetCount;
+        f.Editor.GitName = string.Empty;
+        await f.Editor.SaveCommand.ExecuteAsync(null).WaitAsync(Timeout);
+        Assert.Equal("ACCOUNT_NAME_REQUIRED", f.Editor.Error);
+        Assert.True(f.Editor.HasPersistedChanges);
+        Assert.Equal(reads, f.Settings.GetCount);
+        Assert.False(f.Projects.HasPendingOperations);
+
+        f.Editor.GitName = f.Account.GitName;
         f.ProjectStore.FailGetAll = false;
 
         await f.Editor.SaveCommand.ExecuteAsync(null).WaitAsync(Timeout);
@@ -183,6 +194,17 @@ public sealed class AccountProjectOperationCoordinationTests
     }
 
     [Fact]
+    public async Task AccountPersistence_BlocksEscapeEvenWithoutAProjectOperation()
+    {
+        var f = await Fixture.CreateAsync();
+        Assert.True(f.Main.CanCloseWithEscape);
+        f.AccountList.IsAccountBusy = true;
+        Assert.False(f.Main.CanCloseWithEscape);
+        f.AccountList.IsAccountBusy = false;
+        Assert.True(f.Main.CanCloseWithEscape);
+    }
+
+    [Fact]
     public async Task AccountListRefresh_UpdatesGlobalSelectorWithoutReapplyingGitConfiguration()
     {
         var f = await Fixture.CreateAsync();
@@ -191,9 +213,11 @@ public sealed class AccountProjectOperationCoordinationTests
         await f.Accounts.AddAsync(global);
         await f.Settings.SetAsync("global_mode.enabled", "true");
         await f.Settings.SetAsync("global_mode.account_id", global.Id.ToString());
+        var before = f.AccountStore.ListReadCount;
 
         await f.AccountList.LoadAsync().WaitAsync(Timeout);
 
+        Assert.Equal(before + 1, f.AccountStore.ListReadCount);
         Assert.Equal(2, f.Main.Accounts.Count);
         Assert.True(f.Main.GlobalModeEnabled);
         Assert.Equal("new global", f.Main.GlobalAccountAlias);
@@ -343,6 +367,8 @@ public sealed class AccountProjectOperationCoordinationTests
 
     private sealed class ControlledAccountRepository(FakeAccountRepository inner) : IAccountRepository
     {
+        private int _listReadCount;
+        public int ListReadCount => Volatile.Read(ref _listReadCount);
         public Barrier? BeforeUpdate { get; set; }
         public Barrier? BeforeGetAll { get; set; }
         public int UpdateCount { get; private set; }
@@ -351,6 +377,7 @@ public sealed class AccountProjectOperationCoordinationTests
         public Task<Account?> GetDefaultAsync(CancellationToken ct = default) => inner.GetDefaultAsync(ct);
         public async Task<IReadOnlyList<Account>> GetAllAsync(CancellationToken ct = default)
         {
+            Interlocked.Increment(ref _listReadCount);
             if (BeforeGetAll is { } barrier) await barrier.WaitAsync(ct);
             return await inner.GetAllAsync(ct);
         }

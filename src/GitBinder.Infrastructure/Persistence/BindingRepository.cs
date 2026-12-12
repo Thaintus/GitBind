@@ -10,6 +10,7 @@ namespace GitBinder.Infrastructure.Persistence;
 public sealed class BindingRepository : IBindingRepository
 {
     private readonly DatabaseContext _db;
+    private const string Columns = "id, project_id, account_id, status, applied_at, verified_at, last_test_result";
 
     public BindingRepository(DatabaseContext db) => _db = db;
 
@@ -17,7 +18,7 @@ public sealed class BindingRepository : IBindingRepository
     {
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT * FROM bindings WHERE project_id = $project_id LIMIT 1";
+        command.CommandText = $"SELECT {Columns} FROM bindings WHERE project_id = $project_id LIMIT 1";
         command.Parameters.AddWithValue("$project_id", projectId.ToString());
 
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -34,7 +35,7 @@ public sealed class BindingRepository : IBindingRepository
         var result = new List<Binding>();
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT * FROM bindings ORDER BY applied_at DESC";
+        command.CommandText = $"SELECT {Columns} FROM bindings ORDER BY applied_at DESC";
 
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -50,7 +51,7 @@ public sealed class BindingRepository : IBindingRepository
         var result = new List<Binding>();
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT * FROM bindings WHERE account_id = $account_id";
+        command.CommandText = $"SELECT {Columns} FROM bindings WHERE account_id = $account_id";
         command.Parameters.AddWithValue("$account_id", accountId.ToString());
 
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -60,6 +61,14 @@ public sealed class BindingRepository : IBindingRepository
         }
 
         return result;
+    }
+
+    public async Task<int> CountAsync(CancellationToken ct = default)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM bindings";
+        return Convert.ToInt32(await command.ExecuteScalarAsync(ct));
     }
 
     public async Task<int> CountByAccountIdAsync(Guid accountId, CancellationToken ct = default)

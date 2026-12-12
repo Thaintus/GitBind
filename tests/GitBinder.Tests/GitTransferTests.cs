@@ -37,6 +37,8 @@ public sealed class GitTransferTests : IDisposable
 
         Assert.True(result.IsSuccess);
         var call = Assert.Single(executor.Calls, c => c.Args.Contains("clone"));
+        Assert.True(call.Options.DiscardStandardOutput);
+        Assert.False(Assert.Single(executor.Calls, c => c.Args.Contains("--get-url")).Options.DiscardStandardOutput);
         Assert.Contains("credential.helper=", call.Args);
         Assert.Contains(call.Args, arg => arg.Contains("--account-id " + account.Id.ToString("D")));
         Assert.DoesNotContain(call.Args, arg => arg.Contains(account.HttpsSecretId));
@@ -162,6 +164,8 @@ public sealed class GitTransferTests : IDisposable
 
         Assert.True(result.IsSuccess);
         var pull = Assert.Single(executor.Calls, c => c.Args.Contains("pull"));
+        Assert.True(pull.Options.DiscardStandardOutput);
+        Assert.False(Assert.Single(executor.Calls, c => c.Args.Contains("--symref")).Options.DiscardStandardOutput);
         Assert.Equal("refs/heads/trunk", pull.Args[^1]);
         var writes = executor.Calls.Where(c => c.Args.Contains("--replace-all")).ToArray();
         Assert.Equal(2, writes.Length);
@@ -285,6 +289,8 @@ public sealed class GitTransferTests : IDisposable
         Assert.Contains("remote", executor.Calls[0].Args);
         Assert.Contains("get-url", executor.Calls[0].Args);
         var test = executor.Calls[1];
+        Assert.False(executor.Calls[0].Options.DiscardStandardOutput);
+        Assert.True(test.Options.DiscardStandardOutput);
         Assert.Equal(new[] { "ls-remote", "--", "origin" }, test.Args.TakeLast(3));
         Assert.Contains("credential.helper=", test.Args);
         Assert.Contains("credential." + executor.OriginUrl + ".helper=", test.Args);

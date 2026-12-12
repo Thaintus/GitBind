@@ -15,9 +15,6 @@ public sealed class LocalizationService : ILocalizationService, INotifyPropertyC
     private static readonly CultureInfo ZhCn = new("zh-CN");
     private static readonly CultureInfo EnUs = new("en-US");
 
-    private readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> _resources;
-    private readonly Dictionary<string, string> _current;
-
     public CultureInfo CurrentCulture { get; private set; } = ZhCn;
 
     public IReadOnlyList<CultureInfo> SupportedCultures { get; } = [ZhCn, EnUs];
@@ -26,16 +23,7 @@ public sealed class LocalizationService : ILocalizationService, INotifyPropertyC
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public LocalizationService()
-    {
-        _resources = new Dictionary<string, IReadOnlyDictionary<string, string>>
-        {
-            ["zh-CN"] = StringsZhCn.Resources,
-            ["en-US"] = StringsEnUs.Resources,
-        };
-        _current = new Dictionary<string, string>(StringsZhCn.Resources);
-        Instance = this;
-    }
+    public LocalizationService() => Instance = this;
 
     /// <summary>索引器，供 XAML 绑定 {Binding [Key]} 使用。</summary>
     public string this[string key] => GetString(key);
@@ -47,7 +35,8 @@ public sealed class LocalizationService : ILocalizationService, INotifyPropertyC
             return string.Empty;
         }
 
-        if (_current.TryGetValue(key, out var value))
+        // 直接查只读资源，切换语言时不用复制整张表或清空正在读取的字典。
+        if (CurrentCulture.Name == EnUs.Name && StringsEnUs.Resources.TryGetValue(key, out var value))
         {
             return value;
         }
@@ -68,7 +57,7 @@ public sealed class LocalizationService : ILocalizationService, INotifyPropertyC
         // 包装成单个 object，展开领域参数，避免显示 System.String[] 或丢失后续占位符
         if (args is [IReadOnlyList<string> errorArguments])
         {
-            args = errorArguments.Cast<object>().ToArray();
+            args = errorArguments as string[] ?? errorArguments.ToArray();
         }
         if (args.Length == 0)
         {
@@ -88,26 +77,9 @@ public sealed class LocalizationService : ILocalizationService, INotifyPropertyC
 
     public Task SetCultureAsync(CultureInfo culture, CancellationToken ct = default)
     {
-        var name = culture.Name;
-        if (_resources.TryGetValue(name, out var resources))
-        {
-            CurrentCulture = culture;
-            _current.Clear();
-            foreach (var kv in resources)
-            {
-                _current[kv.Key] = kv.Value;
-            }
-        }
-        else if (_resources.TryGetValue("zh-CN", out var zh))
-        {
-            // 不支持的语言回退 zh-CN。
-            CurrentCulture = ZhCn;
-            _current.Clear();
-            foreach (var kv in zh)
-            {
-                _current[kv.Key] = kv.Value;
-            }
-        }
+        var next = culture.Name == EnUs.Name || culture.Name == ZhCn.Name ? culture : ZhCn;
+        if (CurrentCulture.Name == next.Name) return Task.CompletedTask;
+        CurrentCulture = next;
 
         CultureChanged?.Invoke(this, EventArgs.Empty);
         // Avalonia 的反射索引器绑定按 CLR 属性名 Item 判断刷新，不使用 WPF 的 Item[]。

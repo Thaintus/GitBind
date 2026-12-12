@@ -233,6 +233,7 @@ public sealed class ProjectTransferServiceTests : IDisposable
         finally { release.TrySetResult(Result.Success()); }
 
         Assert.True((await batch).IsSuccess);
+        Assert.Equal(0, _groups.MembershipReads);
         Assert.True((await _sut.PullAsync(project.Id)).IsSuccess);
     }
 
@@ -257,6 +258,7 @@ public sealed class ProjectTransferServiceTests : IDisposable
         var result = await _sut.PullGroupAsync(group.Id, false);
 
         Assert.True(result.IsSuccess);
+        Assert.Equal(1, _groups.MembershipReads);
         Assert.Equal(2, result.Value!.Total);
         Assert.Equal(1, result.Value.Succeeded);
         Assert.Equal(1, result.Value.Failed);

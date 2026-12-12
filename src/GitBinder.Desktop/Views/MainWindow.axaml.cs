@@ -51,17 +51,13 @@ public partial class MainWindow : Window
 
     private async void OnOpened(object? sender, System.EventArgs e)
     {
-        if (DataContext is MainViewModel vm)
+        if (_isInitializing || DataContext is not MainViewModel vm) return;
+        _isInitializing = true;
+        try
         {
-            _isInitializing = true;
-            try
-            {
-                await vm.InitializeAsync();
-            }
-            finally
-            {
-                _isInitializing = false;
-            }
+            // 从托盘恢复也会触发 Opened。启动成功后不再重复读库，失败可在下次显示时重试。
+            if (await vm.InitializeAsync()) Opened -= OnOpened;
         }
+        finally { _isInitializing = false; }
     }
 }

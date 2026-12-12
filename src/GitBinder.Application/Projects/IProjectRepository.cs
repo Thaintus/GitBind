@@ -11,6 +11,8 @@ public interface IProjectRepository
 
     Task<IReadOnlyList<Project>> GetAllAsync(CancellationToken ct = default);
 
+    async Task<int> CountAsync(CancellationToken ct = default) => (await GetAllAsync(ct)).Count;
+
     Task<Project?> FindByPathAsync(string canonicalPath, CancellationToken ct = default);
 
     Task AddAsync(Project project, CancellationToken ct = default);

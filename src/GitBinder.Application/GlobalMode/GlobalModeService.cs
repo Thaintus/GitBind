@@ -15,6 +15,11 @@ public sealed class GlobalModeService
     private const string EnabledKey = "global_mode.enabled";
     private const string AccountIdKey = "global_mode.account_id";
     private const string GlobalGitSnapshotKey = "global_mode.git_config_snapshot";
+    private static readonly JsonSerializerOptions SnapshotJsonOptions = new()
+    {
+        // 旧快照允许没有 CredentialHelpers 和 EmailConfig，原有三个字段即使为 null 也必须存在。
+        RespectRequiredConstructorParameters = true,
+    };
 
     private readonly ISettingsRepository _settings;
     private readonly IAccountRepository _accountRepository;
@@ -106,19 +111,22 @@ public sealed class GlobalModeService
     /// <summary>关闭 Global Mode，恢复用户原有全局配置及各绑定仓库本地身份。</summary>
     public async Task<Result> DisableAsync(CancellationToken ct = default)
     {
+        // 先确认全局快照可读，避免损坏时已改写绑定仓库。
+        var snapshot = await GetSnapshotAsync(ct);
+        if (snapshot is null && !(await GetConfigAsync(ct)).Enabled)
+            return Result.Success();
+
         var boundRestore = await _applier.RestoreBoundAccountsAsync(ct);
         if (!boundRestore.IsSuccess)
         {
             return boundRestore;
         }
 
-        var snapshot = await GetSnapshotAsync(ct);
-        var globalRestore = await _globalGitConfigApplier.RestoreAsync(
-            snapshot ?? new GlobalGitConfigSnapshot(null, null, null),
-            ct);
-        if (!globalRestore.IsSuccess)
+        // 老版本可能没有保存原值。没有记录不能推断各键原本不存在。
+        if (snapshot is not null)
         {
-            return globalRestore;
+            var globalRestore = await _globalGitConfigApplier.RestoreAsync(snapshot, ct);
+            if (!globalRestore.IsSuccess) return globalRestore;
         }
 
         await _settings.SetAsync(EnabledKey, "false", ct);
@@ -176,34 +184,39 @@ public sealed class GlobalModeService
                     EmailConfig = stored.EmailConfig ?? new GitEmailConfigSnapshot(
                         stored.UserEmail, current.EmailConfig?.AuthorEmail, current.EmailConfig?.CommitterEmail),
                 };
-                await _settings.SetAsync(GlobalGitSnapshotKey, JsonSerializer.Serialize(stored), ct);
+                await _settings.SetAsync(GlobalGitSnapshotKey, JsonSerializer.Serialize(stored, SnapshotJsonOptions), ct);
             }
 
             return stored!;
         }
 
         var snapshot = await _globalGitConfigApplier.CaptureAsync(ct);
-        // 旧版本已开启全局模式但没有快照时，首次启动新版即捕获用户原先的全局配置。
-        await _settings.SetAsync(GlobalGitSnapshotKey, JsonSerializer.Serialize(snapshot), ct);
+        // 旧版本已开启全局模式但没有快照时，在首次显式应用前捕获原配置。
+        await _settings.SetAsync(GlobalGitSnapshotKey, JsonSerializer.Serialize(snapshot, SnapshotJsonOptions), ct);
         return snapshot;
     }
 
     private async Task<GlobalGitConfigSnapshot?> GetSnapshotAsync(CancellationToken ct)
     {
         var json = await _settings.GetAsync(GlobalGitSnapshotKey, ct);
-        if (string.IsNullOrWhiteSpace(json))
+        if (json is null)
         {
             return null;
         }
 
         try
         {
-            return JsonSerializer.Deserialize<GlobalGitConfigSnapshot>(json);
+            var snapshot = JsonSerializer.Deserialize<GlobalGitConfigSnapshot>(json, SnapshotJsonOptions);
+            if (snapshot is not null && snapshot.CredentialHelpers?.Any(helper => helper is null) != true)
+            {
+                return snapshot;
+            }
         }
         catch (JsonException)
         {
-            return null;
+            // 解析异常可能含有原配置内容，统一返回不带敏感数据的错误。
         }
+        throw new InvalidOperationException("全局 Git 配置快照无效。");
     }
 
     private async Task RestoreAfterFailedEnableAsync(GlobalGitConfigSnapshot snapshot, CancellationToken ct)

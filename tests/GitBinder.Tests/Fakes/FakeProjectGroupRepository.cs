@@ -8,10 +8,14 @@ public sealed class FakeProjectGroupRepository : IProjectGroupRepository
 {
     public Dictionary<Guid, ProjectGroup> Groups { get; } = [];
     public Dictionary<Guid, Guid> Memberships { get; } = [];
+    public int MembershipReads { get; private set; }
     public Task<IReadOnlyList<ProjectGroup>> GetAllAsync(CancellationToken ct = default)
         => Task.FromResult<IReadOnlyList<ProjectGroup>>(Groups.Values.ToList());
     public Task<IReadOnlyDictionary<Guid, Guid>> GetMembershipsAsync(CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyDictionary<Guid, Guid>>(new Dictionary<Guid, Guid>(Memberships));
+    {
+        MembershipReads++;
+        return Task.FromResult<IReadOnlyDictionary<Guid, Guid>>(new Dictionary<Guid, Guid>(Memberships));
+    }
     public Task<Result> SaveAsync(ProjectGroup group, bool create, CancellationToken ct = default)
     { Groups[group.Id] = group; return Task.FromResult(Result.Success()); }
     public Task<Result> DeleteAsync(Guid id, CancellationToken ct = default)

@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using Avalonia;
-using Avalonia.Controls.ApplicationLifetimes;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using GitBinder.Application.Accounts;
@@ -24,7 +22,7 @@ public partial class AccountsViewModel : ViewModelBase
     private readonly ProjectsViewModel? _projects;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
 
-    public event Func<Task>? DataRefreshed;
+    public event Func<IReadOnlyList<Account>, Task>? DataRefreshed;
 
     public ObservableCollection<AccountItemViewModel> Items { get; } = [];
 
@@ -46,6 +44,11 @@ public partial class AccountsViewModel : ViewModelBase
 
     [ObservableProperty]
     private AccountItemViewModel? _selectedItem;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddCommand))]
+    [NotifyCanExecuteChangedFor(nameof(EditCommand))]
+    private bool _isAccountBusy;
 
     private string _feedback = string.Empty;
     public string Feedback
@@ -75,28 +78,24 @@ public partial class AccountsViewModel : ViewModelBase
         await _loadGate.WaitAsync();
         try
         {
-            var accounts = await Task.Run(async () =>
+            var (allAccounts, accounts) = await Task.Run(async () =>
             {
                 var all = await _repository.GetAllAsync();
-                return _listOrder is null ? all
+                var ordered = _listOrder is null ? all
                     : await _listOrder.ApplyAsync(ListOrderScope.Accounts, all, account => account.Id);
+                return (all, ordered);
             });
-            var existing = Items.ToDictionary(item => item.Account.Id);
-            var next = new List<AccountItemViewModel>(accounts.Count);
-            foreach (var account in accounts)
-            {
-                if (existing.TryGetValue(account.Id, out var item)) item.ApplySnapshot(account);
-                else item = new AccountItemViewModel(account, _localization);
-                next.Add(item);
-            }
-            ListOrdering.Synchronize(Items, next);
+            ListOrdering.RefreshRows(Items, accounts, item => item.Account.Id, account => account.Id,
+                (item, account) => item.ApplySnapshot(account), account => new AccountItemViewModel(account, _localization));
             HasItems = Items.Count > 0;
             ApplyFilter();
+
+            // 顶栏沿用仓储原顺序；账号列表拖动顺序仅在本页生效。
+            if (DataRefreshed is { } refreshed)
+                foreach (Func<IReadOnlyList<Account>, Task> handler in refreshed.GetInvocationList())
+                    await handler(allAccounts);
         }
         finally { _loadGate.Release(); }
-
-        if (DataRefreshed is { } refreshed)
-            foreach (Func<Task> handler in refreshed.GetInvocationList()) await handler();
     }
 
     partial void OnSearchTextChanged(string value) => ApplyFilter();
@@ -107,42 +106,29 @@ public partial class AccountsViewModel : ViewModelBase
     private void ApplyFilter()
     {
         // 保留完整集合与条目引用，输入仅影响展示，不重新读取账号或访问凭据。
-        ListOrdering.Synchronize(FilteredItems, Items.Where(item => ListSearch.Matches(
-            SearchText,
-            item.DisplayAlias,
-            item.Account.GitName,
-            item.EmailText,
-            item.PlatformText,
-            item.HostText)).ToList());
+        var query = SearchText?.Trim();
+        ListOrdering.Synchronize(FilteredItems, string.IsNullOrEmpty(query) ? Items :
+            Items.Where(item => ListSearch.Matches(query, item.DisplayAlias, item.Account.GitName,
+                item.EmailText, item.PlatformText, item.HostText)).ToList());
         OnPropertyChanged(nameof(HasNoMatches));
     }
 
-    public async Task<Account?> FindByIdAsync(Guid id)
-        => await _repository.GetByIdAsync(id);
+    public Task<Account?> FindByIdAsync(Guid id) => _repository.GetByIdAsync(id);
 
-    [RelayCommand]
-    private async Task AddAsync()
-    {
-        Feedback = string.Empty;
-        await OpenEditorAsync(null);
-    }
+    private bool CanOpenEditor() => !IsAccountBusy;
 
-    [RelayCommand]
-    private async Task EditAsync(AccountItemViewModel? item)
-    {
-        if (item is null)
-        {
-            return;
-        }
+    [RelayCommand(CanExecute = nameof(CanOpenEditor))]
+    private Task AddAsync() => OpenEditorAsync(null);
 
-        Feedback = string.Empty;
-        await OpenEditorAsync(item.Account);
-    }
+    [RelayCommand(CanExecute = nameof(CanOpenEditor))]
+    private Task EditAsync(AccountItemViewModel? item)
+        => item is null ? Task.CompletedTask : OpenEditorAsync(item.Account);
 
     private async Task OpenEditorAsync(Account? account)
     {
-        if (_isAccountEditorOpen || _isOrderSaving) return;
-        _isAccountEditorOpen = true;
+        if (!CanOpenEditor()) return;
+        IsAccountBusy = true;
+        Feedback = string.Empty;
         try
         {
             var editor = _services.GetRequiredService<AccountEditViewModel>();
@@ -156,11 +142,7 @@ public partial class AccountsViewModel : ViewModelBase
                 editor.InitializeForEdit(account);
             }
 
-            var window = new AccountEditWindow(editor);
-            var owner = GetParentWindow();
-            var result = owner is null
-                ? await window.ShowDialog<bool?>(window)
-                : await window.ShowDialog<bool?>(owner);
+            var result = await DialogHelper.ShowDialogAsync<bool>(new AccountEditWindow(editor));
             if ((result is true || editor.HasPersistedChanges) && !editor.HasRefreshedAccountList)
             {
                 await LoadAsync();
@@ -171,19 +153,7 @@ public partial class AccountsViewModel : ViewModelBase
             // 编辑器打开失败时留在列表页提示，避免 AsyncRelayCommand 未处理异常直接终止桌面程序。
             Feedback = _localization.GetString("Accounts.Edit.OpenFailed");
         }
-        finally { _isAccountEditorOpen = false; }
-    }
-
-    private Avalonia.Controls.Window? GetParentWindow()
-    {
-        // 通过 App 当前生命周期获取主窗口。
-        if (Avalonia.Application.Current?.ApplicationLifetime
-            is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            return desktop.MainWindow;
-        }
-
-        return null;
+        finally { IsAccountBusy = false; }
     }
 
     [RelayCommand]
@@ -193,7 +163,8 @@ public partial class AccountsViewModel : ViewModelBase
         try
         {
             Feedback = string.Empty;
-            var result = await _accountService.SetDefaultAsync(item.Account.Id);
+            var id = item.Account.Id;
+            var result = await Task.Run(() => _accountService.SetDefaultAsync(id));
             if (!result.IsSuccess) Feedback = _localization.GetString(result.Error!.Code);
         }
         catch (Exception) { Feedback = _localization.GetString("Accounts.OperationFailed"); }
@@ -214,7 +185,8 @@ public partial class AccountsViewModel : ViewModelBase
                 _localization.GetString("Common.Delete"));
             if (!confirmed) return;
             refresh = true;
-            var result = await _accountService.DeleteAsync(item.Account.Id);
+            var id = item.Account.Id;
+            var result = await Task.Run(() => _accountService.DeleteAsync(id));
             if (!result.IsSuccess)
                 Feedback = _localization.GetString(result.Error!.Code, result.Error.Arguments);
         }
@@ -224,10 +196,14 @@ public partial class AccountsViewModel : ViewModelBase
 
     private bool TryBeginAccountOperation()
     {
-        if (_isOrderSaving) return false;
-        if (_projects is null || _projects.TryBeginExternalOperation()) return true;
-        Feedback = _localization.GetString("Accounts.OperationBusy");
-        return false;
+        if (IsAccountBusy) return false;
+        if (_projects is not null && !_projects.TryBeginExternalOperation())
+        {
+            Feedback = _localization.GetString("Accounts.OperationBusy");
+            return false;
+        }
+        IsAccountBusy = true;
+        return true;
     }
 
     private async Task CompleteAccountOperationAsync(bool refresh)
@@ -249,7 +225,11 @@ public partial class AccountsViewModel : ViewModelBase
                 Feedback = string.IsNullOrWhiteSpace(Feedback) ? refreshError : Feedback + " " + refreshError;
             }
         }
-        finally { _projects?.EndExternalOperation(); }
+        finally
+        {
+            _projects?.EndExternalOperation();
+            IsAccountBusy = false;
+        }
     }
 }
 

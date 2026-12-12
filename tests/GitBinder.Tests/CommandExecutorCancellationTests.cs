@@ -117,6 +117,21 @@ public sealed class CommandExecutorCancellationTests : IDisposable
     }
 
     [Fact]
+    public async Task DiscardedOutput_DrainsLargePipeAndKeepsDiagnosticsAndExitCode()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var result = await new CommandExecutor().ExecuteWithOptionsAsync(_shell,
+            ["-NoProfile", "-NonInteractive", "-Command",
+                "[Console]::Out.Write(('x' * 1048576)); [Console]::Error.Write('fixture-error'); exit 7"], _root,
+            new CommandExecutionOptions { DiscardStandardOutput = true, Timeout = TimeSpan.FromSeconds(15) });
+
+        Assert.Equal(7, result.ExitCode);
+        Assert.Empty(result.StdOut);
+        Assert.Equal("fixture-error", result.StdErr);
+        Assert.False(result.TerminationUnconfirmed);
+    }
+
+    [Fact]
     public async Task NormalCompletion_PreservesNullSeparatorsAndExactLineEndings()
     {
         if (!OperatingSystem.IsWindows()) return;

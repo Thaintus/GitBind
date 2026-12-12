@@ -23,6 +23,9 @@ public partial class SettingsViewModel : ViewModelBase
     private readonly ISshLocator _sshLocator;
     private readonly ILocalizationService _localization;
     private readonly ISettingsRepository _settings;
+    private Task? _pendingLoad;
+    private bool _restoringPreferences;
+    private bool _trayEdited;
 
     [ObservableProperty]
     private string _realGitPath = string.Empty;
@@ -86,26 +89,38 @@ public partial class SettingsViewModel : ViewModelBase
         _selectedLanguage = Languages[0];
     }
 
-    public async Task LoadAsync()
+    public Task LoadAsync() => _pendingLoad is { IsCompleted: false }
+        ? _pendingLoad : _pendingLoad = LoadCoreAsync();
+
+    private async Task LoadCoreAsync()
     {
         DatabasePath = _dataPath.DatabasePath;
         DataDirectory = _dataPath.DataDirectory;
 
-        RealGitPath = await _gitLocator.LocateAsync() ?? string.Empty;
-        SshExecutable = await _sshLocator.LocateAsync() ?? string.Empty;
+        // PATH 探测和 SQLite 查询均含同步 I/O，导航和手动检测复用尚未完成的读取。
+        _trayEdited = false;
+        var (closeToTray, git, ssh) = await Task.Run(async () =>
+            (await _settings.GetAsync(DesktopSettingKeys.CloseToTrayOnClose),
+                await _gitLocator.LocateAsync(), await _sshLocator.LocateAsync()));
+        RealGitPath = git ?? string.Empty;
+        SshExecutable = ssh ?? string.Empty;
 
-        // 同步当前语言选中项。
-        var current = _localization.CurrentCulture.Name;
-        SelectedLanguage = Languages.FirstOrDefault(l => l.Name == current) ?? Languages[0];
-
-        var closeToTray = await _settings.GetAsync(DesktopSettingKeys.CloseToTrayOnClose);
-        CloseToTrayOnClose = bool.TryParse(closeToTray, out var enabled)
-            ? enabled : DesktopSettingKeys.DefaultCloseToTrayOnClose;
+        // 回填不持久化，也不覆盖等待路径探测期间用户刚改过的选项。
+        _restoringPreferences = true;
+        try
+        {
+            var current = _localization.CurrentCulture.Name;
+            SelectedLanguage = Languages.FirstOrDefault(l => l.Name == current) ?? Languages[0];
+            if (!_trayEdited)
+                CloseToTrayOnClose = bool.TryParse(closeToTray, out var enabled)
+                    ? enabled : DesktopSettingKeys.DefaultCloseToTrayOnClose;
+        }
+        finally { _restoringPreferences = false; }
     }
 
     partial void OnSelectedLanguageChanged(CultureOption value)
     {
-        if (value is null)
+        if (_restoringPreferences || value is null)
         {
             return;
         }
@@ -118,12 +133,17 @@ public partial class SettingsViewModel : ViewModelBase
     }
 
     partial void OnCloseToTrayOnCloseChanged(bool value)
-        => _ = _settings.SetAsync(DesktopSettingKeys.CloseToTrayOnClose, value.ToString());
+    {
+        if (_restoringPreferences) return;
+        _trayEdited = true;
+        _ = _settings.SetAsync(DesktopSettingKeys.CloseToTrayOnClose, value.ToString());
+    }
 
     [RelayCommand]
     private async Task DetectAsync()
     {
-        await LoadAsync();
+        try { await LoadAsync(); }
+        catch (Exception) { DialogHelper.Notify(_localization.GetString("Navigation.LoadFailed"), this); }
     }
 }
 

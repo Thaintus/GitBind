@@ -26,60 +26,28 @@ public sealed class EffectiveAccountResolver
     /// <summary>解析指定仓库路径的有效账号。</summary>
     public Account? Resolve(Project? project)
     {
-        // 1. Global Mode 优先级最高。
-        if (_globalModeState.IsEnabled)
-        {
-            var globalId = _globalModeState.GlobalAccountId;
-            if (globalId is Guid g)
-            {
-                var account = _accountReader.GetById(g);
-                if (account is not null && account.Enabled)
-                {
-                    return account;
-                }
-            }
-
-            // 回退到默认账号。
-            return _accountReader.GetDefault();
-        }
-
-        // 2. Project Binding。
-        if (project is not null)
-        {
-            var bindingAccountId = _bindingReader.GetAccountIdByProject(project.Id);
-            if (bindingAccountId is Guid id)
-            {
-                var account = _accountReader.GetById(id);
-                if (account is not null && account.Enabled)
-                {
-                    return account;
-                }
-            }
-        }
-
-        // 3. Default Account。
-        return _accountReader.GetDefault();
+        var id = _globalModeState.IsEnabled ? _globalModeState.GlobalAccountId
+            : project is null ? null : _bindingReader.GetAccountIdByProject(project.Id);
+        return ResolveEnabled(_accountReader, id);
     }
+
+    private static Account? ResolveEnabled(IAccountReader accounts, Guid? id)
+        => id is Guid key && accounts.GetById(key) is { Enabled: true } account ? account : accounts.GetDefault();
 
     /// <summary>克隆前尚无项目绑定：全局模式优先，否则使用用户明确选择的账号。</summary>
     public Account? ResolveForClone(Account selectedAccount)
-        => _globalModeState.IsEnabled ? Resolve(null) : selectedAccount;
+        => _globalModeState.IsEnabled ? ResolveEnabled(_accountReader, _globalModeState.GlobalAccountId) : selectedAccount;
 
     /// <summary>解析原因描述码，供 GUI 展示 Status。</summary>
     public EffectiveReason ResolveReason(Project? project)
     {
-        if (_globalModeState.IsEnabled)
-        {
-            return EffectiveReason.GlobalMode;
-        }
-
-        if (project is not null && _bindingReader.GetAccountIdByProject(project.Id) is not null)
-        {
-            return EffectiveReason.Binding;
-        }
-
-        return EffectiveReason.Default;
+        var global = _globalModeState.IsEnabled;
+        return Reason(global, global || project is null ? null : _bindingReader.GetAccountIdByProject(project.Id));
     }
+
+    private static EffectiveReason Reason(bool global, Guid? binding)
+        => global ? EffectiveReason.GlobalMode : binding.HasValue ? EffectiveReason.Binding : EffectiveReason.Default;
+
     /// <summary>页面展示复用本轮账号和全局状态，实际认证仍使用实时解析入口。</summary>
     public DisplaySnapshot CaptureDisplaySnapshot(IReadOnlyList<Account> accounts)
     {
@@ -89,26 +57,22 @@ public sealed class EffectiveAccountResolver
 
     public sealed class DisplaySnapshot
     {
-        private readonly IGlobalModeState _state;
-        private readonly IAccountReader _accounts;
+        private readonly bool _global;
+        private readonly Guid? _globalId;
+        private readonly DisplayAccounts _accounts;
         internal DisplaySnapshot(bool enabled, Guid? globalId, IReadOnlyList<Account> accounts)
         {
-            _state = new DisplayState(enabled, globalId);
+            _global = enabled;
+            _globalId = globalId;
             _accounts = new DisplayAccounts(accounts);
         }
-        public (Account? Account, EffectiveReason Reason) Resolve(Project project, Guid? boundAccountId)
-        {
-            // 使用该项目本次读取的绑定，不能复用整轮开始前的旧绑定。
-            var resolver = new EffectiveAccountResolver(_state, new DisplayBinding(project.Id, boundAccountId), _accounts);
-            return (resolver.Resolve(project), resolver.ResolveReason(project));
-        }
+
+        public Account? GetBoundAccount(Guid? accountId) => accountId is Guid id ? _accounts.GetById(id) : null;
+
+        public (Account? Account, EffectiveReason Reason) Resolve(Guid? boundAccountId)
+            => (ResolveEnabled(_accounts, _global ? _globalId : boundAccountId), Reason(_global, boundAccountId));
     }
 
-    private sealed record DisplayState(bool IsEnabled, Guid? GlobalAccountId) : IGlobalModeState;
-    private sealed record DisplayBinding(Guid ProjectId, Guid? AccountId) : IBindingReader
-    {
-        public Guid? GetAccountIdByProject(Guid projectId) => projectId == ProjectId ? AccountId : null;
-    }
     private sealed class DisplayAccounts(IReadOnlyList<Account> accounts) : IAccountReader
     {
         private readonly Dictionary<Guid, Account> _byId = accounts.ToDictionary(account => account.Id);

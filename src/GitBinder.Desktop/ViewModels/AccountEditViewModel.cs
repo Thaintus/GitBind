@@ -25,6 +25,8 @@ public partial class AccountEditViewModel : ViewModelBase
     private readonly AccountsViewModel? _accountList;
 
     private Guid? _editingId;
+    private (Guid? Id, string Name, string Host) _storedPlatform = (null, string.Empty, string.Empty);
+    private (string Private, string Public) _storedKeyPaths = (string.Empty, string.Empty);
     private bool _hasStoredHttpsCredential;
 
     [ObservableProperty]
@@ -101,7 +103,7 @@ public partial class AccountEditViewModel : ViewModelBase
     /// <summary>加载平台目录（每次打开窗口时调用，仅启用的平台）。</summary>
     public async Task LoadPlatformsAsync()
     {
-        var all = await _platformService.GetAllAsync();
+        var all = await Task.Run(() => _platformService.GetAllAsync());
         Platforms.Clear();
         foreach (var p in all.Where(p => p.Enabled))
         {
@@ -113,6 +115,8 @@ public partial class AccountEditViewModel : ViewModelBase
     public void InitializeForCreate()
     {
         _editingId = null;
+        _storedPlatform = (null, string.Empty, string.Empty);
+        _storedKeyPaths = (string.Empty, string.Empty);
         HasPersistedChanges = false;
         HasRefreshedAccountList = false;
         _hasStoredHttpsCredential = false;
@@ -133,6 +137,8 @@ public partial class AccountEditViewModel : ViewModelBase
     public void InitializeForEdit(Account account)
     {
         _editingId = account.Id;
+        _storedPlatform = (account.PlatformId, account.PlatformName, account.Host);
+        _storedKeyPaths = (account.SshPrivateKeyPath, account.SshPublicKeyPath);
         HasPersistedChanges = false;
         HasRefreshedAccountList = false;
         // 只保留凭据引用状态，不解密或回填密码；兼容旧版误降级的认证类型。
@@ -195,85 +201,65 @@ public partial class AccountEditViewModel : ViewModelBase
     [RelayCommand]
     private async Task SaveAsync()
     {
+        if (UploadKeyCommand.IsRunning || ClearKeyCommand.IsRunning) return;
         Saved = false;
-        HasRefreshedAccountList = false;
         if (_projects is not null && !_projects.TryBeginExternalOperation())
         {
             Error = _localization.GetString("Accounts.OperationBusy");
             return;
         }
 
-        var shouldClose = false;
         try
         {
-            shouldClose = await SaveAndSynchronizeAsync();
-            if (HasPersistedChanges)
-            {
-                var refreshFailed = false;
-                if (_accountList is not null)
-                {
-                    try { await _accountList.LoadAsync(); HasRefreshedAccountList = true; }
-                    catch (Exception) { refreshFailed = true; }
-                }
-                if (_projects is not null)
-                {
-                    try { await _projects.ReloadAfterExternalOperationAsync(); }
-                    catch (Exception) { refreshFailed = true; }
-                }
-                if (refreshFailed)
-                {
-                    var refreshError = _localization.GetString("Accounts.RefreshFailed");
-                    Error = string.IsNullOrWhiteSpace(Error) ? refreshError : Error + " " + refreshError;
-                    shouldClose = false;
-                }
-            }
-        }
-        finally { _projects?.EndExternalOperation(); }
-
-        if (!shouldClose) return;
-        Saved = true;
-        CloseRequested?.Invoke();
-    }
-
-    private async Task<bool> SaveAndSynchronizeAsync()
-    {
-        var synchronizeIdentity = _editingId.HasValue;
-        try
-        {
-            if (!await SaveAccountAsync())
-            {
-                return false;
-            }
-        }
-        catch (Exception)
-        {
-            // 存储/加密失败时保留表单供重试，不让异步命令异常终止应用。
-            // 不展示异常原文，避免暴露凭据、私钥路径等敏感信息。
-            Error = _localization.GetString("Accounts.Edit.SaveFailed");
-            return false;
-        }
-
-        // 到此账号已持久化。同步失败必须保留这个事实，不能提示账号保存失败。
-        if (synchronizeIdentity && _identitySyncService is not null && _editingId is Guid accountId)
-        {
+            var editedId = _editingId;
             try
             {
-                var result = await _identitySyncService.SyncAsync(accountId);
-                if (!result.IsSuccess)
-                {
-                    Error = _localization.GetString("Accounts.Edit.IdentitySyncFailed");
-                    return false;
-                }
+                if (!await SaveAccountAsync()) return;
             }
             catch (Exception)
             {
-                // 同步期间的非预期异常也不能逃逸或暴露配置/凭据细节。
-                Error = _localization.GetString("Accounts.Edit.IdentitySyncFailed");
-                return false;
+                // 保留输入供重试，避免暴露路径、凭据或加密异常详情。
+                Error = _localization.GetString("Accounts.Edit.SaveFailed");
+                return;
             }
-        }
 
-        return true;
+            // 本次已持久化。即使同步 Git 失败也要回填列表，后续表单校验失败则不重复回填。
+            HasRefreshedAccountList = false;
+            var synchronized = true;
+            if (editedId is Guid accountId && _identitySyncService is not null)
+            {
+                try
+                {
+                    var result = await Task.Run(() => _identitySyncService.SyncAsync(accountId));
+                    synchronized = result.IsSuccess;
+                }
+                catch (Exception) { synchronized = false; }
+                if (!synchronized) Error = _localization.GetString("Accounts.Edit.IdentitySyncFailed");
+            }
+
+            var refreshFailed = false;
+            if (_accountList is not null)
+            {
+                try { await _accountList.LoadAsync(); HasRefreshedAccountList = true; }
+                catch (Exception) { refreshFailed = true; }
+            }
+            if (_projects is not null)
+            {
+                try { await _projects.ReloadAfterExternalOperationAsync(); }
+                catch (Exception) { refreshFailed = true; }
+            }
+            if (refreshFailed)
+            {
+                var refreshError = _localization.GetString("Accounts.RefreshFailed");
+                Error = string.IsNullOrWhiteSpace(Error) ? refreshError : Error + " " + refreshError;
+                return;
+            }
+            if (!synchronized) return;
+        }
+        finally { _projects?.EndExternalOperation(); }
+
+        Saved = true;
+        CloseRequested?.Invoke();
     }
 
     private async Task<bool> SaveAccountAsync()
@@ -305,83 +291,44 @@ public partial class AccountEditViewModel : ViewModelBase
             _ => AuthenticationType.None,
         };
 
-        // 平台 → Host。
-        var platformId = SelectedPlatform?.Id;
-        var platformName = SelectedPlatform?.Name ?? string.Empty;
-        var host = SelectedPlatform?.Host ?? string.Empty;
-
-        // HTTPS 账号作为平台用户名。
-        var username = string.IsNullOrWhiteSpace(HttpsUsername) ? GitName.Trim() : HttpsUsername.Trim();
-
-        if (_editingId is Guid id)
+        // 先在 UI 线程捕获当前表单，后台仅处理存储及凭据加密。
+        CreateAccountInput input = _editingId is Guid id ? new UpdateAccountInput { Id = id } : new CreateAccountInput();
+        input.GitName = GitName.Trim();
+        input.GitEmail = GitEmail.Trim();
+        input.HttpsUsername = HttpsUsername.Trim();
+        input.Username = input.HttpsUsername.Length == 0 ? input.GitName : input.HttpsUsername;
+        input.Alias = Alias.Trim();
+        // 停用或删除的平台不在候选项中，编辑其他字段时保留原绑定快照。
+        input.PlatformId = SelectedPlatform?.Id ?? _storedPlatform.Id;
+        input.PlatformName = SelectedPlatform?.Name ?? _storedPlatform.Name;
+        input.Host = SelectedPlatform?.Host ?? _storedPlatform.Host;
+        input.AuthenticationType = authType;
+        input.SshPrivateKeyPath = SshPrivateKeyPath.Trim();
+        if (input.SshPrivateKeyPath == _storedKeyPaths.Private)
+            input.SshPublicKeyPath = _storedKeyPaths.Public;
+        input.HttpsCredential = HttpsCredential;
+        var result = await Task.Run(() => input is UpdateAccountInput update
+            ? _accountService.UpdateAsync(update) : _accountService.CreateAsync(input));
+        if (!result.IsSuccess)
         {
-            var update = new UpdateAccountInput
-            {
-                Id = id,
-                Username = username,
-                Alias = Alias.Trim(),
-                PlatformId = platformId,
-                PlatformName = platformName,
-                Host = host,
-                GitName = GitName.Trim(),
-                GitEmail = GitEmail.Trim(),
-                AuthenticationType = authType,
-                SshPrivateKeyPath = SshPrivateKeyPath.Trim(),
-                HttpsUsername = HttpsUsername.Trim(),
-                HttpsCredential = HttpsCredential,
-            };
-            var result = await _accountService.UpdateAsync(update);
-            if (!result.IsSuccess)
-            {
-                Error = _localization.GetString(result.Error!.Code, result.Error.Arguments);
-                return false;
-            }
-            _hasStoredHttpsCredential = !string.IsNullOrWhiteSpace(result.Value!.HttpsSecretId);
-        }
-        else
-        {
-            var create = new CreateAccountInput
-            {
-                Username = username,
-                Alias = Alias.Trim(),
-                PlatformId = platformId,
-                PlatformName = platformName,
-                Host = host,
-                GitName = GitName.Trim(),
-                GitEmail = GitEmail.Trim(),
-                AuthenticationType = authType,
-                SshPrivateKeyPath = SshPrivateKeyPath.Trim(),
-                HttpsUsername = HttpsUsername.Trim(),
-                HttpsCredential = HttpsCredential,
-            };
-            var result = await _accountService.CreateAsync(create);
-            if (!result.IsSuccess)
-            {
-                Error = _localization.GetString(result.Error!.Code, result.Error.Arguments);
-                return false;
-            }
-            // 保存后的重试按编辑处理，避免同一表单重复创建账号。
-            _editingId = result.Value!.Id;
-            _hasStoredHttpsCredential = !string.IsNullOrWhiteSpace(result.Value.HttpsSecretId);
+            Error = _localization.GetString(result.Error!.Code, result.Error.Arguments);
+            return false;
         }
 
+        // 保存后的重试按编辑处理，避免同一表单重复创建账号。
+        _editingId = result.Value!.Id;
+        _storedPlatform = (result.Value.PlatformId, result.Value.PlatformName, result.Value.Host);
+        _storedKeyPaths = (result.Value.SshPrivateKeyPath, result.Value.SshPublicKeyPath);
+        _hasStoredHttpsCredential = !string.IsNullOrWhiteSpace(result.Value.HttpsSecretId);
         HasPersistedChanges = true;
         return true;
     }
 
+    // 仅无 ID 的旧数据按名称回退，防止同名新平台接管原账号。
     private PlatformOption? FindPlatform(Guid? platformId, string platformName)
-    {
-        if (platformId is Guid id)
-        {
-            var byId = Platforms.FirstOrDefault(p => p.Id == id);
-            if (byId is not null)
-            {
-                return byId;
-            }
-        }
-
-        return Platforms.FirstOrDefault(p => p.Name == platformName);
-    }
+        => platformId is Guid id
+            ? Platforms.FirstOrDefault(p => p.Id == id)
+            : Platforms.FirstOrDefault(p => p.Name == platformName);
 }
 
 /// <summary>平台选项（来自平台目录）。</summary>

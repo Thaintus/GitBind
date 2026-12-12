@@ -28,7 +28,7 @@ public sealed class MainInitializationConcurrencyTests
         var f = await Fixture.CreateAsync(preloadProjects: false, globalEnabled: globalEnabled);
         f.Git.OriginUrl = "https://example.org/changed-outside-app.git";
         Assert.Empty(f.Projects.Items);
-        await f.Main.InitializeAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(await f.Main.InitializeAsync().WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Single(f.Main.Accounts);
         var item = Assert.Single(f.Projects.FilteredItems);
         Assert.Equal(Fixture.OriginalOrigin, item.Project.OriginUrl);
@@ -43,7 +43,7 @@ public sealed class MainInitializationConcurrencyTests
         Assert.Equal(0, f.Transfer.TestCount);
         Assert.Empty(f.Main.GlobalModeFeedback);
         Assert.Equal(1, f.Dashboard.ProjectCount);
-        await f.Main.InitializeAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(await f.Main.InitializeAsync().WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Same(item, Assert.Single(f.Projects.Items));
         Assert.Equal(0, f.Applier.RestoreCalls);
     }

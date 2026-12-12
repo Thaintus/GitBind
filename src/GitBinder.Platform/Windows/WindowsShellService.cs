@@ -18,7 +18,7 @@ public sealed class WindowsShellService : IShellService
                 UseShellExecute = true,
             };
             startInfo.ArgumentList.Add(Path.GetFullPath(path));
-            Process.Start(startInfo);
+            Process.Start(startInfo)?.Dispose();
         }
     }
 
@@ -30,20 +30,10 @@ public sealed class WindowsShellService : IShellService
             WorkingDirectory = Directory.Exists(path) ? path : string.Empty,
             UseShellExecute = true,
         };
-        Process.Start(startInfo);
+        Process.Start(startInfo)?.Dispose();
     }
 
-    public async Task<string?> PickDirectoryAsync(CancellationToken ct = default)
-    {
-        // V1 使用 FolderBrowserDialog（需要 STA）。为保持简单，此处基于 Win32 的简单实现，
-        // 具体由 GUI 层通过 Avalonia 的对话框完成。此方法作为回退返回 null。
-        await Task.CompletedTask;
-        return null;
-    }
-
-    public async Task<string?> PickFileAsync(CancellationToken ct = default)
-    {
-        await Task.CompletedTask;
-        return null;
-    }
+    // 选择器由 Avalonia 提供。
+    public Task<string?> PickDirectoryAsync(CancellationToken ct = default) => Task.FromResult<string?>(null);
+    public Task<string?> PickFileAsync(CancellationToken ct = default) => Task.FromResult<string?>(null);
 }

@@ -6,6 +6,23 @@ namespace GitBinder.Tests;
 public sealed class LocalizationServiceTests
 {
     [Theory]
+    [InlineData("zh-CN", "fr-FR")]
+    [InlineData("en-US", "en-US")]
+    public async Task SetCulture_UnchangedLanguageSkipsRefresh(string initialCulture, string requestedCulture)
+    {
+        var service = new LocalizationService();
+        await service.SetCultureAsync(new CultureInfo(initialCulture));
+        var notifications = 0;
+        service.CultureChanged += (_, _) => notifications++;
+        service.PropertyChanged += (_, _) => notifications++;
+
+        await service.SetCultureAsync(new CultureInfo(requestedCulture));
+
+        Assert.Equal(initialCulture, service.CurrentCulture.Name);
+        Assert.Equal(0, notifications);
+    }
+
+    [Theory]
     [InlineData("zh-CN", "en-US", "en-US", "Projects")]
     [InlineData("en-US", "zh-CN", "zh-CN", "项目")]
     [InlineData("en-US", "fr-FR", "zh-CN", "项目")]

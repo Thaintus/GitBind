@@ -34,10 +34,10 @@ public sealed class GitTransfer(ICommandExecutor executor, IGitLocator locator, 
             using var authentication = auth.Value!;
             ct.ThrowIfCancellationRequested();
             var args = BaseArguments();
-            args.AddRange(auth.Value!.Arguments);
+            args.AddRange(authentication.Arguments);
             // 使用远程名称，让 Git 只应用一次 insteadOf，避免把已改写的 URL 再次改写
             args.AddRange(["ls-remote", "--", "origin"]);
-            var options = new CommandExecutionOptions { Timeout = timeout, Environment = auth.Value.Options.Environment };
+            var options = TransferOptions(authentication.SshCommand, timeout, discardStandardOutput: true);
             stage = "git ls-remote";
             var result = await executor.ExecuteWithOptionsAsync(git, args, repositoryPath, options, ct);
             result.ThrowIfTerminationUnconfirmed();
@@ -72,11 +72,11 @@ public sealed class GitTransfer(ICommandExecutor executor, IGitLocator locator, 
             using var authentication = auth.Value!;
             ct.ThrowIfCancellationRequested();
             var args = BaseArguments();
-            args.AddRange(auth.Value!.Arguments);
+            args.AddRange(authentication.Arguments);
             args.AddRange(["clone", "--no-recurse-submodules", "--", remoteUrl, destination]);
             stage = "git clone";
             var result = await executor.ExecuteWithOptionsAsync(git, args, Path.GetDirectoryName(destination),
-                auth.Value.Options, ct);
+                TransferOptions(authentication.SshCommand, discardStandardOutput: true), ct);
             result.ThrowIfTerminationUnconfirmed();
             ct.ThrowIfCancellationRequested();
             return result.IsSuccess ? Result.Success() : GitTransferFailure.FromCommand(stage, result, ct);
@@ -152,7 +152,7 @@ public sealed class GitTransfer(ICommandExecutor executor, IGitLocator locator, 
                     stage = "git ls-remote --symref";
                     var discovery = await executor.ExecuteWithOptionsAsync(git,
                         [.. BaseArguments(), .. authentication.Arguments, "ls-remote", "--symref", "--", remoteName, "HEAD"],
-                        repositoryPath, authentication.Options, ct);
+                        repositoryPath, TransferOptions(authentication.SshCommand), ct);
                     discovery.ThrowIfTerminationUnconfirmed();
                     ct.ThrowIfCancellationRequested();
                     if (!discovery.IsSuccess) return GitTransferFailure.FromCommand(stage, discovery, ct);
@@ -167,11 +167,12 @@ public sealed class GitTransfer(ICommandExecutor executor, IGitLocator locator, 
             if (!targetRef.StartsWith("refs/heads/", StringComparison.Ordinal) || targetRef.Any(char.IsControl)
                 || !(await Read("check-ref-format", targetRef)).IsSuccess) return Fail("PULL_NO_UPSTREAM");
             var args = BaseArguments();
-            args.AddRange(auth.Value!.Arguments);
+            args.AddRange(authentication.Arguments);
             args.AddRange(["pull", "--ff-only", "--no-rebase", "--no-recurse-submodules", "--", remoteName, targetRef]);
             stage = "git pull --ff-only";
             ct.ThrowIfCancellationRequested();
-            var result = await executor.ExecuteWithOptionsAsync(git, args, repositoryPath, auth.Value.Options, ct);
+            var result = await executor.ExecuteWithOptionsAsync(git, args, repositoryPath,
+                TransferOptions(authentication.SshCommand, discardStandardOutput: true), ct);
             result.ThrowIfTerminationUnconfirmed();
             if (!result.IsSuccess) return GitTransferFailure.FromCommand(stage, result, ct);
             pullCompleted = true;
@@ -200,34 +201,35 @@ public sealed class GitTransfer(ICommandExecutor executor, IGitLocator locator, 
         "-c", "core.askPass=", "-c", "credential.interactive=false", "-c", "http.followRedirects=initial",
     ];
 
-    internal static CommandExecutionOptions BaseOptions(string sshCommand = "", TimeSpan? timeout = null) => new()
+    // 初始化隔离全局与系统配置，传输保留本机代理、证书、safe.directory 和 insteadOf。
+    internal static CommandExecutionOptions BaseOptions(TimeSpan? timeout = null)
     {
-        Timeout = timeout ?? TimeSpan.FromMinutes(30),
-        Environment = new Dictionary<string, string?>
-        {
-            ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "Never",
-            ["GIT_ASKPASS"] = "", ["SSH_ASKPASS"] = "", ["SSH_ASKPASS_REQUIRE"] = "never",
-            ["GIT_SSH_COMMAND"] = sshCommand, ["GIT_SSH_VARIANT"] = "ssh",
-            ["GIT_CONFIG_GLOBAL"] = GitCommandPaths.NullDevice, ["GIT_CONFIG_NOSYSTEM"] = "1",
-            ["GIT_CONFIG_COUNT"] = "0", ["GIT_CONFIG_PARAMETERS"] = "",
-            ["GIT_DIR"] = null, ["GIT_WORK_TREE"] = null, ["GIT_INDEX_FILE"] = null,
-            ["GIT_COMMON_DIR"] = null, ["GIT_OBJECT_DIRECTORY"] = null, ["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = null,
-            ["GIT_CONFIG"] = null,
-        },
-    };
-
-    // 传输保留本机 Git 的代理、证书、safe.directory 与 insteadOf，不继承仓库定位或环境配置注入
-    // 初始化仍使用完全隔离的 BaseOptions，不能因此套用用户的 init.templateDir 等设置
-    internal static CommandExecutionOptions TransferOptions(string sshCommand = "", TimeSpan? timeout = null)
-    {
-        var isolated = BaseOptions(sshCommand, timeout);
-        var environment = isolated.Environment.ToDictionary(pair => pair.Key, pair => pair.Value);
-        environment.Remove("GIT_CONFIG_GLOBAL");
-        environment.Remove("GIT_CONFIG_NOSYSTEM");
-        return new CommandExecutionOptions { Timeout = isolated.Timeout, Environment = environment };
+        var environment = TransferEnvironment("");
+        environment["GIT_CONFIG_GLOBAL"] = GitCommandPaths.NullDevice;
+        environment["GIT_CONFIG_NOSYSTEM"] = "1";
+        return new() { Timeout = timeout ?? TimeSpan.FromMinutes(30), Environment = environment };
     }
 
-    private sealed record Authentication(List<string> Arguments, CommandExecutionOptions Options,
+    internal static CommandExecutionOptions TransferOptions(string sshCommand = "", TimeSpan? timeout = null,
+        bool discardStandardOutput = false) => new()
+    {
+        Timeout = timeout ?? TimeSpan.FromMinutes(30),
+        Environment = TransferEnvironment(sshCommand),
+        DiscardStandardOutput = discardStandardOutput,
+    };
+
+    private static Dictionary<string, string?> TransferEnvironment(string sshCommand) => new(16)
+    {
+        ["GIT_TERMINAL_PROMPT"] = "0", ["GCM_INTERACTIVE"] = "Never",
+        ["GIT_ASKPASS"] = "", ["SSH_ASKPASS"] = "", ["SSH_ASKPASS_REQUIRE"] = "never",
+        ["GIT_SSH_COMMAND"] = sshCommand, ["GIT_SSH_VARIANT"] = "ssh",
+        ["GIT_CONFIG_COUNT"] = "0", ["GIT_CONFIG_PARAMETERS"] = "",
+        ["GIT_DIR"] = null, ["GIT_WORK_TREE"] = null, ["GIT_INDEX_FILE"] = null,
+        ["GIT_COMMON_DIR"] = null, ["GIT_OBJECT_DIRECTORY"] = null, ["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = null,
+        ["GIT_CONFIG"] = null,
+    };
+
+    private sealed record Authentication(List<string> Arguments, string SshCommand = "",
         IDisposable? SshConfiguration = null) : IDisposable
     {
         public void Dispose() => SshConfiguration?.Dispose();
@@ -252,7 +254,7 @@ public sealed class GitTransfer(ICommandExecutor executor, IGitLocator locator, 
             args.AddRange(["-c", $"credential.{url}.helper=", "-c",
                 $"credential.{url}.helper=!{GitCommandPaths.Quote(GitCommandPaths.ToShellPath(helper))} --account-id {account.Id:D}",
                 "-c", $"http.{url}.extraHeader="]);
-            return Result<Authentication>.Success(new(args, TransferOptions()));
+            return Result<Authentication>.Success(new(args));
         }
         if (account.AuthenticationType is not (AuthenticationType.Ssh or AuthenticationType.Both)
             || string.IsNullOrWhiteSpace(account.SshPrivateKeyPath) || !File.Exists(account.SshPrivateKeyPath))
@@ -266,7 +268,7 @@ public sealed class GitTransfer(ICommandExecutor executor, IGitLocator locator, 
         var ssh = $"{GitCommandPaths.Quote(GitCommandPaths.ToShellPath(sshExecutable))} -F {GitCommandPaths.Quote(configPath)} -i {GitCommandPaths.Quote(keyPath)} -o IdentitiesOnly=yes"
             + " -o BatchMode=yes -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no -o StrictHostKeyChecking=yes";
         args.AddRange(["-c", $"core.sshCommand={ssh}"]);
-        return Result<Authentication>.Success(new(args, TransferOptions(ssh), configuration.Value));
+        return Result<Authentication>.Success(new(args, ssh, configuration.Value));
     }
 
     private static Result Fail(string code, params string[] args) => Result.Failure(new DomainError(code, args));

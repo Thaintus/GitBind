@@ -32,7 +32,8 @@
             </StackPanel>
         </Grid>
 
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <ScrollViewer Grid.Row="1" IsEnabled="{Binding !SaveCommand.IsRunning}"
+                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="28,0,28,24" Spacing="12">
                 <!-- 真正需要编辑的字段保留输入控件，说明文字采用可选择正文。 -->
                 <Border Padding="18" CornerRadius="12" Background="{DynamicResource SurfaceMutedBrush}">

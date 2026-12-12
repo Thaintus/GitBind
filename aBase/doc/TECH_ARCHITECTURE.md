@@ -265,7 +265,7 @@ user.email
 - 依据 [Git 官方 ident.c（v2.51.0）](https://github.com/git/git/blob/v2.51.0/ident.c)：显式空 `user.email` 会标记为已配置，阻止默认邮箱推断，可生成 `姓名 <>`；独立非空作者/提交者邮箱优先于 `user.email`，故必须同时覆盖。该结论来自源码核对，本轮没有执行真实提交验证。
 - `GitEmailConfigSnapshot(UserEmail, AuthorEmail, CommitterEmail)` 用 `null` 表示未配置、`""` 表示明确无邮箱。捕获仅裁剪命令输出行尾，缺失键（exit 1）与读取失败严格区分；恢复只有 null 才删除键，其他值原样写回。
 - 仓库快照增加可空 `email_config_json` 列，旧 `user_email` 保留。首次升级应用绑定前，补采集此前未托管的 `author.email`/`committer.email`，但 `user.email` 仍保留历史快照值；旧仓库快照空值无法追溯缺失与显式空的区别，维持旧版空值删除语义。全局 JSON 快照可选 `EmailConfig`，升级同样只补新增配置，不覆盖原 UserEmail。
-- 新建绑定、启动重新应用、全局切换、协议确认和账号编辑同步之前，都先确保快照完整。仓储显式列名查询，幂等升级保留旧行；损坏邮箱快照不能静默视为缺失后继续覆盖配置。
+- 新建绑定、显式重应用、全局切换、协议确认和账号编辑同步之前，都先确保快照完整。仓储显式列名查询，幂等升级保留旧行；损坏邮箱快照不能静默视为缺失后继续覆盖配置。
 - `AccountIdentitySyncService` 在账号编辑持久化成功后协调同步：普通模式仅同步实际生效为该账号的绑定仓库身份，不改 origin/认证；编辑当前全局账号时重新应用全局配置与已绑定仓库。持久化成功但同步失败单独提示并留窗重试，不宣称事务整体失败。新建账号无现有绑定时不额外写入 Git。
 - `BindingService.BindAsync` 使用独立绑定副本和本次操作前的瞬时 `GitLocalConfigSnapshot`。配置部分写入或数据库落库失败时，先确认提交状态，再以不受用户取消影响的 token 补偿；已提交返回成功，无法确认提交或补偿失败时提示人工核对。瞬时快照由生产 Git 适配层完整保存本地凭据 helper 列表及空清空标记，避免补偿后意外继承其他账号；不覆盖最早的解绑持久快照，也不调整数据库 Schema。跨 Git 配置与 SQLite 的补偿不是分布式事务，无法承诺进程崩溃或外部 IDE 同时改配置时的原子性。
 - 隐私边界：不重写旧提交，也不改变 amend/rebase/cherry-pick 保留的作者；显式环境变量、命令行/IDE 作者覆盖、worktree 等更高优先级配置仍可覆盖管理配置。未登记仓库的本地配置仍优先于全局配置；远程平台是否接受空邮箱由服务器策略决定。同步失败时不能保证邮箱已清空，用户应先处理提示再提交。
@@ -318,7 +318,7 @@ GitBinder 不复制 Repository 内容，普通目录登记/加载时不初始化
 
 ### Remote 协议切换
 
-项目页面先显示数据库中已保存的项目和分组，再经 `ProjectService.RefreshMetadataAsync` 读取本地 origin，更新缓存协议和主机，不联网、不改 Git 配置。元数据每批最多并行刷新 4 个项目，SQLite/Git/同步账号解析在后台执行，卡片回填及项目占用释放回到 UI 上下文；快速往返页面复用尚未完成的加载，完成后再次进入仍读取最新元数据。读取失败时保留缓存并提示，单行刷新异常不阻止其他仓库更新；未配置 origin 与读取失败分别使用空字符串与 null 表示，禁止将含 HTTP 用户信息的地址自动写入缓存。项目仓储使用显式列名保持映射稳定。
+启动及导航进入项目页面只读取数据库中已保存的项目、账号、绑定和分组，不自动调用 `ProjectService.RefreshMetadataAsync`，也不以卡片忙碌动画表示存储数据回填；快速往返仍复用尚未完成的导航读取。用户点击项目名后的刷新图标时，才读取该项目当前 origin 和 Git 身份，按唯一匹配规则同步软件记录，不联网、不写 Git 配置。登记、修改地址、绑定等明确操作保留必要的检查和回填；登记、克隆和分组拉取后只重读已保存的数据，拉取前后的 Git 检查由传输服务负责，元数据失败原因随结果返回卡片。列表读取和拉取在后台执行，集合回填回到 UI 上下文；仓库读取失败保留缓存并提示，未配置 origin 与读取失败分别以空字符串和 null 表示，禁止将含 HTTP 用户信息的地址自动写入缓存。项目仓储使用显式列名保持映射稳定。
 
 普通目录后续初始化 Git 时，页面刷新补齐 GitDir、分支和 origin 等元数据，保留原 ID、分组且不自动绑定；自动识别要求仓库根目录等于已登记目录，不会将普通目录自动替换为后来出现的父级仓库。登记或明确修改路径时，Git 项目仍解析真实根目录并按平台路径规则去重；目录不存在与已登记仓库失效分别反馈。
 
@@ -1475,7 +1475,7 @@ Snapshot
 → Verify
 ```
 
-除 `user.name`、`user.email` 外，还需以 Global Account 覆盖全局 `core.sshCommand` 与 `credential.helper`：SSH 禁止使用系统 Agent/默认 Key 回退，HTTPS 重置已有 Helper 后仅调用带账号 Id 的 GitBinder Helper。关闭时一并恢复进入全局模式前快照中的上述配置。
+除 `user.name`、`user.email` 外，还需以 Global Account 覆盖全局 `core.sshCommand` 与 `credential.helper`：SSH 禁止使用系统 Agent/默认 Key 回退，HTTPS 重置已有 Helper 后仅调用带账号 Id 的 GitBinder Helper。关闭时恢复进入全局模式前快照中的上述配置。旧版若没有快照，关闭时仅恢复已绑定仓库并保留当前全局 Git 配置。已存在但损坏的快照会在恢复前阻止写入。
 
 应用启动仅读取已保存的账号、绑定及全局模式状态，不重新应用仓库或全局 Git 配置，也不自动修复外部工具改动的绑定身份。配置重应用由用户明确保存绑定、切换全局模式或编辑账号等操作触发；旧配置不会在启动时自动升级补写。
 
@@ -2118,7 +2118,7 @@ Self-contained
 ## 项目分组与批量拉取
 
 - 分组实体为 ProjectGroup，ProjectGroupService 验证名称并管理归属；IProjectGroupRepository 由 SQLite ProjectGroupRepository 实现。归属独立存表，不修改 Project 的路径、Remote、绑定或快照。
-- project_groups 保存名称，project_group_members 以 project_id 为主键，支持一个项目一个分组；缺省无归属记录即未分组。Schema 与 DatabaseInitializer 均幂等创建新增表，历史项目原样保留。
+- project_groups 保存名称，project_group_members 以 project_id 为主键，支持一个项目一个分组；缺省无归属记录即未分组。DatabaseInitializer 通过 Schema 幂等创建分组表及索引，历史项目原样保留。
 - 删除分组和移除项目时，仓储通过显式事务清理归属关系；不依赖 SQLite 的 foreign_keys 开关，不级联删除用户项目或源码。
 - ProjectsViewModel.Groups.cs 负责侧栏、新建/重命名/删除确认、即时归类及搜索叠加；新建/重命名由 DialogHelper 打开 GroupEditDialog，通过保存回调调用 ProjectGroupService，取消不写入、失败在弹窗内展示并允许重试。仅更改分组时不重新读取 Git 元数据，名称校验与归属持久化仍在原应用/仓储层。
 - 侧栏“未分组”按完整 Items 的归属统计，数量为 0 时隐藏，若此前选中则回到“全部项目”；项目卡片 GroupChoices 独立保留未分组选项，自定义空分组仍显示。搜索不改变分组可见性或统计。页面底部由 HasPageProgress 控制整块折叠，操作进度、传输状态及克隆弹窗状态均通知该派生属性；认证文字和拉取取消入口按原流程保留。
@@ -2128,17 +2128,17 @@ Self-contained
 ## 桌面结果通知与 Windows 安装图标
 
 - 项目页的单项绑定、测试、解绑、地址/路径保存、分组归属、移除与拉取使用项目 ID 占用，直到目标项目刷新完成才释放。共享异步行命令允许跨项目并发，同项目仍互斥；每行独立展示忙碌、进度和可取消状态，单项任务不占用页面的批量进度与 CTS。
-- 全量载入和操作后的目标刷新由同一门禁协调，保留既有 ProjectItemViewModel，跳过被其他操作占用的行；后台批量刷新保留每项目占用，直到所有 worker 收尾后才释放。目标刷新更新原行，不重建全部卡片，不清除其他行的地址/路径草稿。过滤后的条目引用及顺序相同时不替换 ItemsSource；仅页面忙碌状态真正变化时向全部行回填可用状态。账号及分组程序回填标记防止 SelectionChanged 再次发起写入。HasPendingOperations 聚合所有行占用与页面任务，不使用单个共享命令的 IsRunning 判断并发任务已全部结束。
+- 全量载入和操作后的目标刷新由同一门禁协调，保留既有 ProjectItemViewModel，跳过被其他操作占用的行；整页按项目 ID 查找已有行，静默回填不逐行更新页面忙碌状态。缺失项在占用期间重新确认，确已删除才清理选择和事件订阅。目标刷新更新原行，不重建全部卡片，不清除其他行的地址/路径草稿。过滤后的条目引用及顺序相同时不替换 ItemsSource；仅页面忙碌状态真正变化时向全部行回填可用状态。账号及分组程序回填标记防止 SelectionChanged 再次发起写入。HasPendingOperations 聚合所有行占用与页面任务，不使用单个共享命令的 IsRunning 判断并发任务已全部结束。
 - 项目卡片使用有界 `ProjectListBox` / `VirtualizingStackPanel`，仅创建可见区域及框架缓存范围内的控件。专用 ListBox 将 `NeedsContainerOverride` 的 recycleKey 设为 null，保留虚拟化而不跨行复用容器，避免旧 ComboBox 选项在 DataContext 切换过程中触发其他项目的账号/分组写入；项目 ViewModel 与编辑草稿仍由页面持有。
 - 展示排序由 Application.Settings.ListOrderService 通过已有 ISettingsRepository 保存四组 GUID 数组（ui.order.accounts/platforms/projects/groups），无需 Schema 迁移；仅主列表/分组下拉框使用，不参与有效账号决策。加载时按 ID 合并历史排序，忽略已删除 ID，新条目依原查询顺序追加；损坏 JSON 回退查询顺序。SaveVisibleAsync 校验原可见顺序与全量子序、预览成员一致且无重复，将最终预览按原可见槽位投影到全量后单次 UPSERT；兼容 MoveAsync 复用该入口。
 - Desktop.ListOrderPreview<T> 持有原始条目引用和最后预览顺序，拖动期间仅对 FilteredItems/Groups 执行 ObservableCollection.Move；松开通过 IListOrderHost 保存原快照和最终预览，成功后再同步 Items/分组下拉。取消或写入失败还原展示顺序；若集合已被外部筛选/加载替换则不恢复过期对象。会话检查源条目、加载/操作门禁、项目分组及搜索上下文。ListReorder 附加行为负责 500ms 长按、指针捕获、主色预览占位、边缘滚动及取消；命中在 Loaded 阶段等待布局后处理，并按实际鼠标/滚动位移采样，防止布局变动导致静止鼠标反复换位。松开只确认最后展示顺序；源卡片移动到鼠标下仍为有效落点。保留条目与列表实例，不新增 Git 查询或写入。
 - `ProjectListBox.StyleKeyOverride` 必须返回 `typeof(ListBox)` 才能取得 Fluent 的列表主题及模板；只设置项目容器主题不能代替列表本身的主题。ViewLocator 按项目 ViewModel 弱引用缓存项目视图，切回页面时复用其控件树。用户明确触发的全局身份操作在后台执行，UI 保留门禁申请/释放和属性回填；操作后在门禁内只重读展示缓存，不再附带全仓库元数据扫描。启动只读历史记录，不执行身份重应用。
-- 项目展示通过 `EffectiveAccountResolver.CaptureDisplaySnapshot` 复用本轮已读取账号及一次采集的全局状态，各行传入本次读取的绑定 ID，内部仍复用同一解析器规则；不逐行调用同步数据库适配器，快照不跨轮保留，实际认证/绑定/拉取继续使用实时解析入口。分组计数一次遍历累加，分组列表和下拉选项相同时保留原集合。账号列表条目不订阅与自身字段无关的语言事件，项目条目移除时解除其语言事件订阅。总览和账号页面的数据库读取在后台完成，UI 仅回填结果；各页面加载门禁继续防止旧请求覆盖新状态。
-- `InitializeAsync` 只读取顶栏账号、通过 `LoadStoredAsync` 读取登记的项目与分组，再读取总览统计；不调用 `EnsureAppliedAsync`，不为启动取得身份写入外部门禁，不启动仓库 Git 扫描或配置重写。登记信息表示用户在软件中保存的状态，不保证与外部工具修改后的仓库配置实时一致。
+- 项目展示通过 `EffectiveAccountResolver.CaptureDisplaySnapshot` 复用本轮已读取账号及一次采集的全局状态，各行传入本次读取的绑定 ID，内部仍复用同一解析器规则；不逐行调用同步数据库适配器，每轮重新读取权威数据，单行刷新可复用版本和显示内容一致的下拉选项，实际认证/绑定/拉取继续使用实时解析入口。分组计数一次遍历累加，分组列表和下拉选项相同时保留原集合。账号列表条目不订阅与自身字段无关的语言事件，项目条目移除时解除其语言事件订阅。总览和账号页面的数据库读取在后台完成，UI 仅回填结果；各页面加载门禁继续防止旧请求覆盖新状态。
+- `InitializeAsync` 只读取顶栏账号、通过 `LoadStoredAsync` 读取登记的项目与分组，再读取总览统计。SQLite 以 COUNT 和默认账号别名查询代替整表实体映射。启动成功后主窗口移除初始化事件，失败时下次显示可重试；不调用 `EnsureAppliedAsync`，不为启动取得身份写入外部门禁，不启动仓库 Git 扫描或配置重写。登记信息表示用户在软件中保存的状态，不保证与外部工具修改后的仓库配置实时一致。
 - 项目名后的 RefreshConfigurationCommand 使用当前项目占用，后台读取元数据及 user.name/user.email，调用 BindingService.SynchronizeRecordedBindingAsync 将唯一匹配的启用账号同步到软件绑定记录，并只读重载目标行；不在卡片追加配置说明。匹配按姓名、邮箱和已知项目主机，零匹配/多匹配弹窗并保留记录；全局覆盖下只有已记录同一账号时可直接回填，否则提示而不反推原项目绑定。ProjectService.ReadCurrentIdentityAsync 核实真实根目录后调用 IGitService.GetCurrentIdentityAsync，两条 config --null --get 保留全局继承和缺失/空值，不读取原始凭据链。只同步软件记录、保留最早解绑快照，不调用 BindAsync 或任何 Git Apply/Restore，不执行远程认证；匹配不是 SSH/HTTPS 认证账号的验证。
-- 绑定账号下拉框的 SelectedItem 显式使用 OneWay 展示，用户选择由 SelectionChanged 进入既有改绑用例；控件更换 ItemsSource 时产生的临时空值不能写回 VM。快照回填先通知 AvailableAccounts，再按账号 ID 从新候选列表选择同一实例并通知 SelectedBindingAccount，最后更新其他派生展示。失败/拒绝/进行中的选择恢复均强制通知，避免单向绑定下 VM 值相同但控件仍停留在错误选项。已绑定的停用账号仍纳入该项目的展示选项，其他停用账号不加入可选列表，实际账号可用性及有效账号回退仍由原服务规则决定。
+- 绑定账号下拉框的 SelectedItem 显式使用 OneWay 展示，用户选择由 SelectionChanged 进入既有改绑用例；控件更换 ItemsSource 时产生的临时空值不能写回 VM。快照回填先通知 AvailableAccounts，再用候选列表中的账号实例恢复 SelectedBindingAccount，最后更新其他派生展示。失败/拒绝/进行中的选择恢复均强制通知，避免单向绑定下 VM 值相同但控件仍停留在错误选项。已绑定的停用账号仍纳入该项目的展示选项，其他停用账号不加入可选列表，实际账号可用性及有效账号回退仍由原服务规则决定。
 - 分组结构修改、分组拉取和全局身份重应用保留跨项目冲突保护；全局模式入口与项目操作共享页面门禁，避免操作中切换有效账号。搜索、选择分组、导航及打开已登记目录不受单项忙碌状态影响；Escape 可取消其他空闲行的编辑，但不能关闭仍有后台操作的主窗口。
-- 账号保存/设默认/删除通过相同外部门禁，覆盖持久化、显式身份同步及项目刷新；不能在项目传输中替换生效账号的凭据。账号列表刷新后发出只读通知，主窗口串行重读顶栏账号，不再次应用全局配置；禁止删除当前启用的全局账号。启动不参与身份重应用。
+- 账号保存/设默认/删除通过相同外部门禁，覆盖持久化、显式身份同步及项目刷新；不能在项目传输中替换生效账号的凭据。账号列表刷新后把原始顺序的只读列表交给主窗口，顶栏复用本次数据，串行读取全局配置并恢复选择；禁止删除当前启用的全局账号。启动不参与身份重应用。账号与平台排序写入期间禁止用 Escape 关闭主窗口。
 - ProjectService 的登记和路径更新在最终路径去重与写入之间共用短时异步门禁。耗时元数据读取位于锁外，锁内重新核对目标路径和原记录，避免两个项目同时登记同一路径；该门禁不串行化不同项目拉取。
 
 - ViewModelBase.SetNotice 统一发布操作结果，经 DialogHelper 的 UI 调度与串行队列显示 MessageDialog；不持久化消息，不改变业务错误码。账号编辑通知关联对应编辑窗口，应用退出期间的窗口异常不会向外传播。

@@ -116,7 +116,7 @@ internal static class StringsEnUs
         ["Projects.OpenDirectory"] = "Open project folder",
         ["PROJECT_OPEN_DIRECTORY_FAILED"] = "Could not open the project folder. Check the path and availability of the system file manager.",
         ["PULL_FAILED"] = "Pull did not complete: network/authentication failure, timeout, or diverged history. Inspect in your terminal or IDE; no automatic reset, rebase, or merge commit was requested.",
-        ["PULL_METADATA_FAILED"] = "Code was updated, but metadata refresh did not complete. Reopen Projects.",
+        ["PULL_METADATA_FAILED"] = "Code was updated, but metadata refresh did not complete. Click Refresh next to the project name.",
         ["Common.Cancel"] = "Cancel",
         ["Common.Confirm"] = "Confirm",
         ["Common.Delete"] = "Delete",

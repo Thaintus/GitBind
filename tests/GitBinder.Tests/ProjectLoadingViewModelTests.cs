@@ -87,84 +87,93 @@ public sealed class ProjectLoadingViewModelTests
     }
 
     [Fact]
-    public async Task Load_ShowsCachedProjectsBeforeGitCompletes()
+    public async Task Load_ReadsStoredProjectsWithoutStartingGit()
     {
         var f = await Fixture.CreateAsync(projectCount: 1);
         f.Git.BlockValidation();
-        var load = f.ViewModel.LoadAsync();
         try
         {
-            await f.Git.WaitForEntriesAsync(1);
+            await f.ViewModel.LoadAsync().WaitAsync(Timeout);
             var item = Assert.Single(f.ViewModel.FilteredItems);
             Assert.Equal(Fixture.Origin, item.OriginUrlDisplay);
             Assert.Equal("project-0", item.Name);
             Assert.True(f.ViewModel.HasItems);
-            Assert.True(f.ViewModel.HasPendingOperations);
-            Assert.True(item.IsBusy);
-            Assert.False(load.IsCompleted);
+            Assert.Equal(0, f.Git.ValidationCount);
+            Assert.False(item.IsBusy);
+            Assert.False(f.ViewModel.HasPendingOperations);
         }
-        finally
-        {
-            f.Git.ReleaseValidation();
-            await load.WaitAsync(Timeout);
-        }
-
-        Assert.False(f.ViewModel.HasPendingOperations);
-        Assert.False(Assert.Single(f.ViewModel.Items).IsBusy);
+        finally { f.Git.ReleaseValidation(); }
     }
 
     [Fact]
-    public async Task Load_RepeatedNavigationSharesRunningLoadWithoutAnotherScan()
+    public async Task Load_StartupAndRepeatedNavigationShareRunningStorageRead()
     {
         var f = await Fixture.CreateAsync(projectCount: 2);
-        f.Git.BlockValidation();
-        var first = f.ViewModel.LoadAsync();
+        f.Projects.BlockListRead();
+        var first = f.ViewModel.LoadStoredAsync();
         try
         {
-            await f.Git.WaitForEntriesAsync(2);
+            await f.Projects.ListReadEntered.Task.WaitAsync(Timeout);
             for (var i = 0; i < 5; i++) Assert.Same(first, f.ViewModel.LoadAsync());
+            Assert.Same(first, f.ViewModel.LoadStoredAsync());
             Assert.Equal(1, f.Projects.ListReadCount);
-            Assert.Equal(2, f.Git.ValidationCount);
+            Assert.Equal(0, f.Git.ValidationCount);
         }
         finally
         {
-            f.Git.ReleaseValidation();
+            f.Projects.ReleaseListRead();
             await first.WaitAsync(Timeout);
         }
 
-        Assert.Equal(2, f.Git.ValidationCount);
+        Assert.Equal(0, f.Git.ValidationCount);
         Assert.Equal(1, f.Projects.ListReadCount);
     }
 
     [Fact]
-    public async Task Load_RefreshesSeveralProjectsTogetherButLimitsConcurrentGitReads()
+    public async Task Load_RepeatedCachePopulationNeverTogglesCardBusyState()
     {
-        var f = await Fixture.CreateAsync(projectCount: 9);
-        f.Git.BlockValidation();
-        var load = f.ViewModel.LoadAsync();
-        try
+        var f = await Fixture.CreateAsync(projectCount: 18);
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        var busyChanges = 0;
+        var pageChanges = 0;
+        var choices = f.ViewModel.Items[0].GroupChoices;
+        f.ViewModel.PropertyChanged += (_, args) =>
         {
-            var paths = await f.Git.WaitForEntriesAsync(4);
-            Assert.Equal(4, paths.Distinct().Count());
-            Assert.Equal(4, f.Git.ActiveValidations);
-            Assert.Equal(4, f.Git.ValidationCount);
-            Assert.Equal(9, f.ViewModel.FilteredItems.Count);
-            Assert.Equal(4, f.ViewModel.Items.Count(item => item.IsBusy));
-        }
-        finally
+            if (args.PropertyName == nameof(ProjectsViewModel.CanManageGroups)) pageChanges++;
+        };
+        foreach (var item in f.ViewModel.Items)
         {
-            f.Git.ReleaseValidation();
-            await load.WaitAsync(Timeout);
+            item.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(ProjectItemViewModel.IsBusy)) busyChanges++;
+            };
         }
-
-        Assert.Equal(9, f.Git.ValidationCount);
-        Assert.Equal(4, f.Git.PeakActiveValidations);
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        await f.ViewModel.LoadStoredAsync().WaitAsync(Timeout);
+        Assert.Equal(18, f.ViewModel.FilteredItems.Count);
+        Assert.Equal(0, busyChanges);
+        Assert.Equal(4, pageChanges); // 每次整页读取只在开始和结束时通知。
+        Assert.All(f.ViewModel.Items, item => Assert.Same(choices, item.GroupChoices));
+        Assert.Equal(0, f.Git.ValidationCount);
         Assert.False(f.ViewModel.HasPendingOperations);
         Assert.All(f.ViewModel.Items, item => Assert.True(item.CanManageProject));
     }
 
     [Fact]
-    public async Task Load_AfterCompletionRefreshesMetadataAndRetainsFilteredItemsAndDrafts()
+    public async Task Clone_InvalidInputReloadsSavedRowsWithoutProbingOtherRepositories()
+    {
+        var f = await Fixture.CreateAsync(projectCount: 18);
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        Assert.NotNull(f.ViewModel.SelectedCloneAccount);
+        await f.ViewModel.CloneCommand.ExecuteAsync(null).WaitAsync(Timeout);
+        Assert.NotEmpty(f.ViewModel.CloneFeedback);
+        Assert.Equal(18, f.ViewModel.Items.Count);
+        Assert.Equal(0, f.Git.ValidationCount);
+        Assert.False(f.ViewModel.HasPendingOperations);
+    }
+
+    [Fact]
+    public async Task Load_AfterCompletionRetainsRecordedMetadataFilteredItemsAndDrafts()
     {
         var f = await Fixture.CreateAsync(projectCount: 2);
         await f.ViewModel.LoadAsync().WaitAsync(Timeout);
@@ -182,11 +191,11 @@ public sealed class ProjectLoadingViewModelTests
 
         await f.ViewModel.LoadAsync().WaitAsync(Timeout);
 
-        Assert.Equal(4, f.Git.ValidationCount);
+        Assert.Equal(0, f.Git.ValidationCount);
         Assert.Equal(2, f.Projects.ListReadCount);
         Assert.Same(filtered, f.ViewModel.FilteredItems);
         Assert.Same(item, Assert.Single(f.ViewModel.FilteredItems));
-        Assert.Equal(newOrigin, item.OriginUrlDisplay);
+        Assert.Equal(Fixture.Origin, item.OriginUrlDisplay);
         Assert.True(item.IsRemoteEditorOpen);
         Assert.True(item.IsPathEditorOpen);
         Assert.Equal(remoteDraft, item.EditingOriginUrl);
@@ -195,12 +204,29 @@ public sealed class ProjectLoadingViewModelTests
     }
 
     [Fact]
-    public async Task Load_MetadataFailureRetainsCacheAndAllowsNextRefresh()
+    public async Task Pull_MetadataFailureKeepsWarningWithoutRescanningOtherProjects()
     {
         var f = await Fixture.CreateAsync(projectCount: 2);
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        f.Git.FailOriginRead = true;
+        var first = f.ViewModel.Items[0];
+        await f.ViewModel.PullCommand.ExecuteAsync(first).WaitAsync(Timeout);
+        Assert.Equal(1, f.Git.ValidationCount);
+        Assert.Equal(Fixture.Origin, first.OriginUrlDisplay);
+        Assert.True(first.HasMetadataError);
+        Assert.Contains("Projects.CachedMetadata", first.MetadataWarning);
+        Assert.False(f.ViewModel.Items[1].HasMetadataError);
+    }
+
+    [Fact]
+    public async Task ManualRefresh_MetadataFailureRetainsCacheAndAllowsNextRefresh()
+    {
+        var f = await Fixture.CreateAsync(projectCount: 2);
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
         f.Git.FailOriginRead = true;
 
-        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        foreach (var item in f.ViewModel.Items.ToArray())
+            await f.ViewModel.RefreshConfigurationCommand.ExecuteAsync(item).WaitAsync(Timeout);
 
         Assert.All(f.ViewModel.Items, item =>
         {
@@ -214,43 +240,114 @@ public sealed class ProjectLoadingViewModelTests
         Assert.True(f.ViewModel.CanManageGroups);
         f.Git.FailOriginRead = false;
 
-        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        foreach (var item in f.ViewModel.Items.ToArray())
+            await f.ViewModel.RefreshConfigurationCommand.ExecuteAsync(item).WaitAsync(Timeout);
 
         Assert.Equal(4, f.Git.ValidationCount);
         Assert.All(f.ViewModel.Items, item => Assert.False(item.MetadataReadFailed));
     }
 
     [Fact]
-    public async Task Load_UnexpectedRowFailureKeepsCacheAndContinuesOtherBatches()
+    public async Task ManualRefresh_UnexpectedRowFailureKeepsCacheAndAllowsRetry()
     {
         var f = await Fixture.CreateAsync(projectCount: 6);
-        var failedProject = (await f.Projects.GetAllAsync())[0];
-        f.BindingReads.ThrowOnProjectId = failedProject.Id;
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        var failedItem = f.ViewModel.Items[0];
+        f.BindingReads.ThrowOnProjectId = failedItem.Project.Id;
         const string newOrigin = "https://example.org/team/after-refresh.git";
         f.Git.Origin = newOrigin;
 
-        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
-
-        var failedItem = Assert.Single(f.ViewModel.Items, item => item.Project.Id == failedProject.Id);
-        Assert.True(failedItem.MetadataReadFailed);
+        await f.ViewModel.RefreshConfigurationCommand.ExecuteAsync(failedItem).WaitAsync(Timeout);
+        Assert.Equal("PROJECT_CONFIGURATION_READ_FAILED", f.ViewModel.Feedback);
         Assert.Equal(Fixture.Origin, failedItem.OriginUrlDisplay);
         Assert.All(f.ViewModel.Items.Where(item => item != failedItem), item =>
         {
             Assert.False(item.MetadataReadFailed);
-            Assert.Equal(newOrigin, item.OriginUrlDisplay);
+            Assert.Equal(Fixture.Origin, item.OriginUrlDisplay);
         });
-        Assert.Equal(6, f.Git.ValidationCount);
+        Assert.Equal(1, f.Git.ValidationCount);
         Assert.False(f.ViewModel.HasPendingOperations);
         Assert.False(f.ViewModel.HasProjectOperations);
         Assert.True(f.ViewModel.CanManageGroups);
         Assert.All(f.ViewModel.Items, item => Assert.False(item.IsBusy));
         f.BindingReads.ThrowOnProjectId = null;
 
-        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        await f.ViewModel.RefreshConfigurationCommand.ExecuteAsync(failedItem).WaitAsync(Timeout);
 
         Assert.Equal(6, f.ViewModel.FilteredItems.Count);
         Assert.False(failedItem.MetadataReadFailed);
         Assert.Equal(newOrigin, failedItem.OriginUrlDisplay);
+        Assert.False(f.ViewModel.HasPendingOperations);
+    }
+
+    [Fact]
+    public async Task Load_RemovesDeletedRecordsAndUpdatesExistingRecordsWithoutBusyAnimation()
+    {
+        var f = await Fixture.CreateAsync(projectCount: 2);
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        var removed = f.ViewModel.Items[0];
+        var retained = f.ViewModel.Items[1];
+        f.ViewModel.SelectedItem = removed;
+        f.ViewModel.SearchText = "renamed";
+        await f.Projects.DeleteAsync(removed.Project.Id);
+        var original = retained.Project;
+        await f.Projects.UpdateAsync(new Project
+        {
+            Id = original.Id, Name = "renamed", RepositoryPath = original.RepositoryPath,
+            CanonicalPath = original.CanonicalPath, GitDir = original.GitDir, CurrentBranch = original.CurrentBranch,
+            OriginUrl = original.OriginUrl, RemoteHost = original.RemoteHost, RemoteProtocol = original.RemoteProtocol,
+        });
+
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+
+        Assert.Same(retained, Assert.Single(f.ViewModel.Items));
+        Assert.Same(retained, Assert.Single(f.ViewModel.FilteredItems));
+        Assert.Equal("renamed", retained.Name);
+        Assert.Null(f.ViewModel.SelectedItem);
+        Assert.Equal(1, Assert.Single(f.ViewModel.Groups, group => group.IsAll).Count);
+        Assert.Equal(0, f.Git.ValidationCount);
+        Assert.False(retained.IsBusy);
+
+        await f.Projects.DeleteAsync(retained.Project.Id);
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        Assert.Empty(f.ViewModel.Items);
+        Assert.Empty(f.ViewModel.FilteredItems);
+        Assert.False(f.ViewModel.HasItems);
+        Assert.False(f.ViewModel.HasNoMatches);
+    }
+
+    [Fact]
+    public async Task ManualRefresh_OnlyReadsChosenProjectAndKeepsBusyUntilCompletion()
+    {
+        var f = await Fixture.CreateAsync(projectCount: 2);
+        await f.ViewModel.LoadAsync().WaitAsync(Timeout);
+        var chosen = f.ViewModel.Items[0];
+        var other = f.ViewModel.Items[1];
+        const string changedOrigin = "https://example.org/team/changed.git";
+        f.Git.Origin = changedOrigin;
+        f.Git.BlockValidation();
+        var refresh = f.ViewModel.RefreshConfigurationCommand.ExecuteAsync(chosen);
+        try
+        {
+            Assert.Equal(chosen.PathText, Assert.Single(await f.Git.WaitForEntriesAsync(1)));
+            Assert.True(chosen.IsBusy);
+            Assert.False(other.IsBusy);
+            Assert.False(refresh.IsCompleted);
+            await f.ViewModel.RefreshConfigurationCommand.ExecuteAsync(chosen).WaitAsync(Timeout);
+            Assert.Equal(1, f.Git.ValidationCount);
+        }
+        finally
+        {
+            f.Git.ReleaseValidation();
+            await refresh.WaitAsync(Timeout);
+        }
+        Assert.Equal(changedOrigin, chosen.OriginUrlDisplay);
+        Assert.Equal(Fixture.Origin, other.OriginUrlDisplay);
+        Assert.Same(other.AvailableAccounts, chosen.AvailableAccounts);
+        Assert.Same(chosen.BoundAccount, chosen.SelectedBindingAccount);
+        Assert.Equal(chosen.Binding!.AccountId, chosen.SelectedBindingAccount!.Id);
+        Assert.Equal(1, f.Git.ValidationCount);
+        Assert.False(chosen.IsBusy);
         Assert.False(f.ViewModel.HasPendingOperations);
     }
 
@@ -286,7 +383,7 @@ public sealed class ProjectLoadingViewModelTests
             // 这些仓储只在启动加载前写入；后台阶段仅并发读取。
             var accounts = new FakeAccountRepository();
             var bindings = new FakeBindingRepository();
-            var account = new Account { Alias = "test", GitName = "test", GitEmail = "test@example.org", IsDefault = true, Enabled = accountEnabled };
+            var account = new Account { Alias = "test", GitName = "test", GitEmail = "test@example.org", Host = "example.org", IsDefault = true, Enabled = accountEnabled };
             await accounts.AddAsync(account);
             var root = Path.Combine(Path.GetTempPath(), "gitbinder-load-fake-" + Guid.NewGuid().ToString("N"));
             for (var i = 0; i < projectCount; i++)
@@ -324,15 +421,23 @@ public sealed class ProjectLoadingViewModelTests
         private readonly FakeProjectRepository _inner = new();
         private readonly object _sync = new();
         private int _listReadCount;
+        private TaskCompletionSource? _listReadRelease;
+        public TaskCompletionSource ListReadEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int ListReadCount => Volatile.Read(ref _listReadCount);
         public bool ThrowOnListRead { get; set; }
+        public void BlockListRead() => _listReadRelease = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void ReleaseListRead() => _listReadRelease?.TrySetResult();
         public Task<Project?> GetByIdAsync(Guid id, CancellationToken ct = default)
         { lock (_sync) return _inner.GetByIdAsync(id, ct); }
-        public Task<IReadOnlyList<Project>> GetAllAsync(CancellationToken ct = default)
+        public async Task<IReadOnlyList<Project>> GetAllAsync(CancellationToken ct = default)
         {
             Interlocked.Increment(ref _listReadCount);
             if (ThrowOnListRead) throw new InvalidOperationException("Controlled initial storage failure");
-            lock (_sync) return _inner.GetAllAsync(ct);
+            ListReadEntered.TrySetResult();
+            if (_listReadRelease is { } release) await release.Task.WaitAsync(ct);
+            Task<IReadOnlyList<Project>> read;
+            lock (_sync) read = _inner.GetAllAsync(ct);
+            return await read;
         }
         public Task<Project?> FindByPathAsync(string canonicalPath, CancellationToken ct = default)
         { lock (_sync) return _inner.FindByPathAsync(canonicalPath, ct); }
@@ -406,6 +511,8 @@ public sealed class ProjectLoadingViewModelTests
         public Task<string?> GetOriginUrlAsync(string path, CancellationToken ct = default) => Task.FromResult<string?>(FailOriginRead ? null : Origin);
         public Task<string?> GetTransferOriginUrlAsync(string path, CancellationToken ct = default) => GetOriginUrlAsync(path, ct);
         public Task<string?> GetCurrentBranchAsync(string path, CancellationToken ct = default) => Task.FromResult<string?>("main");
+        public Task<RepositoryIdentity?> GetCurrentIdentityAsync(string path, CancellationToken ct = default)
+            => Task.FromResult<RepositoryIdentity?>(new("test", "test@example.org"));
         public Task<string?> GetGitVersionAsync(CancellationToken ct = default) => _inner.GetGitVersionAsync(ct);
         public (RemoteProtocol Protocol, string Host) ParseRemote(string url) => _inner.ParseRemote(url);
         public Task<Result> InitializeRepositoryAsync(string path, CancellationToken ct = default)

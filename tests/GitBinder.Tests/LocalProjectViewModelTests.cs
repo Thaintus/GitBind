@@ -44,13 +44,15 @@ public sealed class LocalProjectViewModelTests
     }
 
     [Fact]
-    public async Task Load_NewlyInitializedGitEnablesBindingAndPullPreflightWithoutOrigin()
+    public async Task ManualRefresh_NewlyInitializedGitEnablesBindingAndPullPreflightWithoutOrigin()
     {
         using var f = await Fixture.CreateAsync();
         Assert.True(Assert.Single(f.ViewModel.Items).IsLocalDirectory);
         f.Git.ValidateResult = true;
 
         await f.ViewModel.LoadAsync();
+        Assert.True(Assert.Single(f.ViewModel.Items).IsLocalDirectory);
+        await f.ViewModel.RefreshConfigurationCommand.ExecuteAsync(Assert.Single(f.ViewModel.Items));
 
         var item = Assert.Single(f.ViewModel.Items);
         Assert.False(item.IsLocalDirectory);
@@ -70,13 +72,15 @@ public sealed class LocalProjectViewModelTests
     }
 
     [Fact]
-    public async Task Load_NewlyConfiguredRemoteEnablesPullAndEnablesTestOnlyAfterBinding()
+    public async Task ManualRefresh_NewlyConfiguredRemoteEnablesPullAndEnablesTestOnlyAfterBinding()
     {
         using var f = await Fixture.CreateAsync();
         f.Git.ValidateResult = true;
         f.Git.OriginUrl = "git@github.com:team/local-only.git";
 
         await f.ViewModel.LoadAsync();
+        Assert.True(Assert.Single(f.ViewModel.Items).IsLocalDirectory);
+        await f.ViewModel.RefreshConfigurationCommand.ExecuteAsync(Assert.Single(f.ViewModel.Items));
 
         var item = Assert.Single(f.ViewModel.Items);
         Assert.True(item.HasGitRepository);

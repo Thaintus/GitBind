@@ -19,7 +19,7 @@ public partial class MainViewModel : ViewModelBase
     private readonly GlobalModeService _globalModeService;
     private readonly IAccountRepository _accountRepository;
     private readonly SemaphoreSlim _globalModeLoadGate = new(1, 1);
-    private readonly Dictionary<ViewModelBase, Task> _navigationLoads = [];
+    private readonly Dictionary<ViewModelBase, Task<bool>> _navigationLoads = [];
 
     private readonly DashboardViewModel _dashboard;
     private readonly AccountsViewModel _accounts;
@@ -29,7 +29,12 @@ public partial class MainViewModel : ViewModelBase
 
     public ObservableCollection<NavItem> NavigationItems { get; } = [];
 
-    public ObservableCollection<Account> Accounts { get; } = [];
+    private IReadOnlyList<Account> _globalAccounts = [];
+    public IReadOnlyList<Account> Accounts
+    {
+        get => _globalAccounts;
+        private set => SetProperty(ref _globalAccounts, value);
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSettingsSelected))]
@@ -42,8 +47,7 @@ public partial class MainViewModel : ViewModelBase
     /// <summary>即使已切换页面，也不能通过 Escape 中断另一页的 Git 或持久化操作。</summary>
     public bool CanCloseWithEscape => !_projects.HasPendingOperations
         && !EnableGlobalModeCommand.IsRunning && !SwitchGlobalAccountCommand.IsRunning && !DisableGlobalModeCommand.IsRunning
-        && !_accounts.SetDefaultCommand.IsRunning && !_accounts.DeleteCommand.IsRunning
-        && !_platforms.DeleteCommand.IsRunning && !_platforms.ToggleEnabledCommand.IsRunning && !_platforms.RestoreDefaultsCommand.IsRunning;
+        && !_accounts.IsAccountBusy && !_platforms.IsPlatformBusy && !_platforms.IsEditorOpen;
 
     [ObservableProperty]
     private NavItem? _selectedNav;
@@ -146,14 +150,14 @@ public partial class MainViewModel : ViewModelBase
     }
 
     /// <summary>导航切换后即时加载该页面的数据，避免升级或首次进入时看到空列表。</summary>
-    private Task LoadPageAsync(ViewModelBase page)
+    private Task<bool> LoadPageAsync(ViewModelBase page)
     {
         if (_navigationLoads.TryGetValue(page, out var pending) && !pending.IsCompleted) return pending;
         // 只合并进行中的导航读取；保存后的显式 LoadAsync 仍保持独立的新鲜读取。
         return _navigationLoads[page] = LoadPageCoreAsync(page);
     }
 
-    private async Task LoadPageCoreAsync(ViewModelBase page)
+    private async Task<bool> LoadPageCoreAsync(ViewModelBase page)
     {
         try
         {
@@ -175,35 +179,28 @@ public partial class MainViewModel : ViewModelBase
                     await _settings.LoadAsync();
                     break;
             }
+            return true;
         }
         catch (Exception)
         {
             // 页面加载异常不应让导航失效，也不能再静默显示为空列表。
             GlobalModeFeedback = _localization.GetString("Navigation.LoadFailed");
+            return false;
         }
     }
 
     [RelayCommand]
-    private async Task RefreshAllAsync()
-    {
-        await _dashboard.LoadAsync();
-        await _accounts.LoadAsync();
-        await _projects.LoadAsync();
-        await _platforms.LoadAsync();
-        await LoadGlobalModeAsync();
-    }
+    private Task LoadGlobalModeAsync() => LoadGlobalModeCoreAsync(null);
 
-    [RelayCommand]
-    private async Task LoadGlobalModeAsync()
+    private async Task LoadGlobalModeCoreAsync(IReadOnlyList<Account>? loadedAccounts)
     {
         await _globalModeLoadGate.WaitAsync();
         try
         {
             // 完整读完快照再更新控件，串行读取避免旧请求最后覆盖新账号状态
             var (all, config) = await Task.Run(async () =>
-                (await _accountRepository.GetAllAsync(), await _globalModeService.GetConfigAsync()));
-            Accounts.Clear();
-            foreach (var account in all) Accounts.Add(account);
+                (loadedAccounts ?? await _accountRepository.GetAllAsync(), await _globalModeService.GetConfigAsync()));
+            Accounts = all;
             GlobalModeEnabled = config.Enabled;
 
             if (config.Enabled && config.GlobalAccountId is Guid id)
@@ -224,9 +221,9 @@ public partial class MainViewModel : ViewModelBase
         finally { _globalModeLoadGate.Release(); }
     }
 
-    private async Task RefreshGlobalAccountStateAsync()
+    private async Task RefreshGlobalAccountStateAsync(IReadOnlyList<Account> accounts)
     {
-        try { await LoadGlobalModeAsync(); }
+        try { await LoadGlobalModeCoreAsync(accounts); }
         catch (Exception) { GlobalModeFeedback = _localization.GetString("Accounts.RefreshFailed"); }
     }
 
@@ -270,18 +267,19 @@ public partial class MainViewModel : ViewModelBase
         finally { _projects.EndExternalOperation(); }
     }
 
-    public async Task InitializeAsync()
+    public async Task<bool> InitializeAsync()
     {
         try
         {
             // 启动只恢复已登记的展示信息；仓库配置仅由用户明确操作时写入。
             await LoadGlobalModeAsync();
             await _projects.LoadStoredAsync();
-            await LoadPageAsync(_dashboard);
+            return await LoadPageAsync(_dashboard);
         }
         catch (Exception)
         {
             GlobalModeFeedback = _localization.GetString("Navigation.LoadFailed");
+            return false;
         }
     }
 

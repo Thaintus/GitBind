@@ -7,6 +7,27 @@ namespace GitBinder.Tests;
 public sealed class ListOrderPreviewTests
 {
     [Fact]
+    public void LongMoveAndCancel_EachMovesOnlyTheSourceOnce()
+    {
+        var rows = Enumerable.Range(0, 100).Select(i => new Row(i.ToString())).ToArray();
+        var items = new ObservableCollection<Row>(rows);
+        var moves = 0;
+        items.CollectionChanged += (_, e) =>
+        {
+            Assert.Equal(System.Collections.Specialized.NotifyCollectionChangedAction.Move, e.Action);
+            Assert.Same(rows[0], e.NewItems![0]);
+            moves++;
+        };
+        var preview = new ListOrderPreview<Row>(items, rows[0], () => true, (_, _) => Task.FromResult(true));
+        Assert.True(preview.Move(rows[^1], after: true));
+        Assert.False(preview.Move(rows[^1], after: true));
+        Assert.Same(rows[0], items[^1]);
+        preview.Cancel();
+        Assert.Equal(2, moves);
+        Assert.Equal(rows, items);
+    }
+
+    [Fact]
     public async Task MultipleMoves_ShowLatestPositionAndSaveOnlyWhenCommitted()
     {
         var a = new Row("A");

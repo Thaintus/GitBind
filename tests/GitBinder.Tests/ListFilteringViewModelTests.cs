@@ -380,7 +380,7 @@ public sealed class ListFilteringViewModelTests
     }
 
     [Fact]
-    public async Task Projects_LoadRefreshesUnknownProtocolFromLocalOrigin()
+    public async Task Projects_OnlyManualRefreshReadsUnknownProtocolFromLocalOrigin()
     {
         var fixture = new Fixture();
         var project = new Project
@@ -393,6 +393,8 @@ public sealed class ListFilteringViewModelTests
         await viewModel.LoadAsync();
 
         var item = Assert.Single(viewModel.Items);
+        Assert.Equal(RemoteProtocol.Unknown, item.Project.RemoteProtocol);
+        await viewModel.RefreshConfigurationCommand.ExecuteAsync(item);
         Assert.Equal("HTTPS", item.ProtocolText);
         Assert.Equal("gitee.com", item.RemoteHost);
         Assert.False(item.HasMetadataWarning);

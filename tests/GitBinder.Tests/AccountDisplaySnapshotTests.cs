@@ -1,5 +1,4 @@
 using GitBinder.Domain.Accounts;
-using GitBinder.Domain.Projects;
 using GitBinder.Domain.Services;
 
 namespace GitBinder.Tests;
@@ -17,16 +16,15 @@ public sealed class AccountDisplaySnapshotTests
         var disabled = new Account { Enabled = false };
         var snapshot = new EffectiveAccountResolver(state, forbidden, forbidden)
             .CaptureDisplaySnapshot([fallback, first, second, disabled]);
-        var project = new Project();
         for (var i = 0; i < 100; i++)
         {
-            Assert.Same(first, snapshot.Resolve(project, first.Id).Account);
-            Assert.Same(second, snapshot.Resolve(project, second.Id).Account);
-            Assert.Same(fallback, snapshot.Resolve(project, disabled.Id).Account);
-            Assert.Same(fallback, snapshot.Resolve(project, null).Account);
+            Assert.Same(first, snapshot.Resolve(first.Id).Account);
+            Assert.Same(second, snapshot.Resolve(second.Id).Account);
+            Assert.Same(fallback, snapshot.Resolve(disabled.Id).Account);
+            Assert.Same(fallback, snapshot.Resolve(null).Account);
         }
-        Assert.Equal(EffectiveReason.Binding, snapshot.Resolve(project, disabled.Id).Reason);
-        Assert.Equal(EffectiveReason.Default, snapshot.Resolve(project, null).Reason);
+        Assert.Equal(EffectiveReason.Binding, snapshot.Resolve(disabled.Id).Reason);
+        Assert.Equal(EffectiveReason.Default, snapshot.Resolve(null).Reason);
         Assert.Equal(1, state.EnabledReads);
         Assert.Equal(0, state.AccountReads);
     }
@@ -44,7 +42,7 @@ public sealed class AccountDisplaySnapshotTests
         var snapshot = new EffectiveAccountResolver(state, forbidden, forbidden)
             .CaptureDisplaySnapshot([global, fallback, bound]);
         state.Enabled = false;
-        var result = snapshot.Resolve(new Project(), bound.Id);
+        var result = snapshot.Resolve(bound.Id);
         Assert.Same(globalEnabled ? global : fallback, result.Account);
         Assert.Equal(EffectiveReason.GlobalMode, result.Reason);
         Assert.Equal(1, state.EnabledReads);

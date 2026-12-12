@@ -10,6 +10,11 @@ namespace GitBinder.Infrastructure.Persistence;
 public sealed class AccountRepository : IAccountRepository
 {
     private readonly DatabaseContext _db;
+    private const string Columns = """
+        id, alias, platform_id, platform_name, host, username, git_name, git_email, auth_type,
+        ssh_private_key_path, ssh_public_key_path, passphrase_secret_id, https_username, https_secret_id,
+        is_default, enabled, created_at, updated_at
+        """;
 
     public AccountRepository(DatabaseContext db) => _db = db;
 
@@ -17,7 +22,7 @@ public sealed class AccountRepository : IAccountRepository
     {
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT * FROM accounts WHERE id = $id";
+        command.CommandText = $"SELECT {Columns} FROM accounts WHERE id = $id";
         command.Parameters.AddWithValue("$id", id.ToString());
 
         await using var reader = await command.ExecuteReaderAsync(ct);
@@ -33,7 +38,7 @@ public sealed class AccountRepository : IAccountRepository
     {
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT * FROM accounts WHERE is_default = 1 AND enabled = 1 LIMIT 1";
+        command.CommandText = $"SELECT {Columns} FROM accounts WHERE is_default = 1 AND enabled = 1 LIMIT 1";
 
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
@@ -49,7 +54,7 @@ public sealed class AccountRepository : IAccountRepository
         var result = new List<Account>();
         using var connection = _db.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT * FROM accounts ORDER BY is_default DESC, alias ASC";
+        command.CommandText = $"SELECT {Columns} FROM accounts ORDER BY is_default DESC, alias ASC";
 
         await using var reader = await command.ExecuteReaderAsync(ct);
         while (await reader.ReadAsync(ct))
@@ -58,6 +63,25 @@ public sealed class AccountRepository : IAccountRepository
         }
 
         return result;
+    }
+
+    public async Task<(int Count, string DefaultAlias)> GetSummaryAsync(CancellationToken ct = default)
+    {
+        using var connection = _db.OpenConnection();
+        using var command = connection.CreateCommand();
+        // 与 GetAllAsync 中首个可用默认账号的顺序一致，空库或无默认账号也返回总数。
+        command.CommandText = """
+            SELECT totals.account_count, chosen.alias, chosen.username
+            FROM (SELECT COUNT(*) AS account_count FROM accounts) AS totals
+            LEFT JOIN (SELECT alias, username FROM accounts
+                       WHERE is_default = 1 AND enabled = 1 ORDER BY alias LIMIT 1) AS chosen ON 1
+            """;
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        await reader.ReadAsync(ct);
+        var count = reader.GetInt32(0);
+        if (reader.IsDBNull(1)) return (count, string.Empty);
+        var alias = reader.GetString(1);
+        return (count, string.IsNullOrWhiteSpace(alias) ? reader.GetString(2) : alias);
     }
 
     public async Task AddAsync(Account account, CancellationToken ct = default)

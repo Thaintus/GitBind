@@ -164,6 +164,41 @@ public sealed class PlatformModalViewModelTests
     }
 
     [Fact]
+    public async Task Toggle_DistinguishesWriteAndReloadFailureAndAllowsRetry()
+    {
+        var repository = new PlatformRepository();
+        var existing = new GitPlatform { Name = "Example", Enabled = true };
+        repository.Items.Add(existing.Id, existing);
+        var vm = Create(repository, (_, _, _, _) => Task.FromResult(false));
+        await vm.LoadAsync();
+        var row = Assert.Single(vm.Items);
+        var canCreate = new List<bool>();
+        var canEdit = new List<bool>();
+        vm.NewCommand.CanExecuteChanged += (_, _) => canCreate.Add(vm.NewCommand.CanExecute(null));
+        vm.StartEditCommand.CanExecuteChanged += (_, _) => canEdit.Add(vm.StartEditCommand.CanExecute(row));
+
+        repository.FailWrite = true;
+        await vm.ToggleEnabledCommand.ExecuteAsync(row);
+        Assert.Equal(new[] { false, true }, canCreate);
+        Assert.Equal(new[] { false, true }, canEdit);
+        Assert.Equal("Platforms.Editor.SaveFailed", vm.Feedback);
+        Assert.Equal(0, repository.WriteCount);
+        Assert.True(row.Enabled);
+
+        repository.FailWrite = false;
+        repository.FailRead = true;
+        await vm.ToggleEnabledCommand.ExecuteAsync(row);
+        Assert.Equal("Platforms.ReloadFailed", vm.Feedback);
+        Assert.Equal(1, repository.WriteCount);
+        Assert.True(vm.NewCommand.CanExecute(null));
+
+        repository.FailRead = false;
+        await vm.LoadAsync();
+        Assert.False(row.Enabled);
+        Assert.Equal(1, repository.WriteCount);
+    }
+
+    [Fact]
     public async Task SavedButRefreshFailed_DoesNotReportSaveFailureOrRepeatWrite()
     {
         var repository = new PlatformRepository();

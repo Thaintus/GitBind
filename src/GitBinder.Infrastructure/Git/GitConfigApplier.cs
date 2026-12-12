@@ -237,7 +237,7 @@ public sealed class GitConfigApplier : IGitConfigApplier, IGlobalGitConfigApplie
     {
         var git = await ResolveGitAsync(ct);
         var result = await ExecuteLocalConfigAsync(git, ["config", "--local", "--get", key], repositoryPath, ct);
-        return result.IsSuccess ? result.StdOut.Trim() : string.Empty;
+        return GetConfigOutput(result, "--local", key, ct)?.Trim() ?? string.Empty;
     }
 
     private async Task<string?> ReadExactLocalConfigValueAsync(string repositoryPath, string key, CancellationToken ct)
@@ -249,21 +249,18 @@ public sealed class GitConfigApplier : IGitConfigApplier, IGlobalGitConfigApplie
         var git = await ResolveGitAsync(ct);
         var result = await ExecuteLocalConfigAsync(git,
             ["config", "--local", "--null", allValues ? "--get-all" : "--get", key], repositoryPath, ct);
-        if (result.ExitCode == 1 && result.StdOut.Length == 0 && string.IsNullOrWhiteSpace(result.StdErr))
+        var output = GetConfigOutput(result, "--local", key, ct);
+        if (output is null)
         {
             return [];
         }
-        if (!result.IsSuccess)
-        {
-            throw new InvalidOperationException($"Failed to read local Git config '{key}' (exit code {result.ExitCode}).");
-        }
-        if (!result.StdOut.EndsWith('\0'))
+        if (!output.EndsWith('\0'))
         {
             throw new InvalidOperationException($"Invalid null-delimited output for local Git config '{key}'.");
         }
 
         // 只去掉记录终止符，值内和末尾换行以及空 reset 都属于原配置
-        return result.StdOut[..^1].Split('\0', StringSplitOptions.None);
+        return output[..^1].Split('\0', StringSplitOptions.None);
     }
 
     private Task RestoreExactLocalConfigValueAsync(string repositoryPath, string key, string? value, CancellationToken ct)
@@ -293,13 +290,21 @@ public sealed class GitConfigApplier : IGitConfigApplier, IGlobalGitConfigApplie
         var result = scope == "--local"
             ? await ExecuteLocalConfigAsync(git, arguments, repositoryPath!, ct)
             : await _executor.ExecuteAsync(git, arguments, repositoryPath, ct);
+        // 仅去掉 Git 输出的行尾，保留空值和原配置中的空白。
+        return GetConfigOutput(result, scope, key, ct)?.TrimEnd('\r', '\n');
+    }
+
+    private static string? GetConfigOutput(CommandResult result, string scope, string key, CancellationToken ct)
+    {
+        result.ThrowIfTerminationUnconfirmed();
+        ct.ThrowIfCancellationRequested();
         if (result.IsSuccess)
         {
-            // 仅去掉 Git 输出的行尾，保留空值和原配置中的空白。
-            return result.StdOut.TrimEnd('\r', '\n');
+            return result.StdOut;
         }
 
-        if (result.ExitCode == 1)
+        // 只有无输出的退出码 1 表示键缺失。其他失败必须阻断快照，避免恢复时移除原值。
+        if (result.ExitCode == 1 && result.StdOut.Length == 0 && string.IsNullOrWhiteSpace(result.StdErr))
         {
             return null;
         }
@@ -318,7 +323,7 @@ public sealed class GitConfigApplier : IGitConfigApplier, IGlobalGitConfigApplie
     {
         var git = await ResolveGitAsync(ct);
         var result = await _executor.ExecuteAsync(git, ["config", "--global", "--get", key], null, ct);
-        return result.IsSuccess ? result.StdOut.Trim() : null;
+        return GetConfigOutput(result, "--global", key, ct)?.Trim();
     }
 
     private async Task<Result> WriteGlobalConfigAsync(string key, string? value, CancellationToken ct)
@@ -408,13 +413,15 @@ public sealed class GitConfigApplier : IGitConfigApplier, IGlobalGitConfigApplie
     {
         var git = await ResolveGitAsync(ct);
         var result = await _executor.ExecuteAsync(git, ["config", "--global", "--get-all", key], null, ct);
-        if (!result.IsSuccess)
+        var raw = GetConfigOutput(result, "--global", key, ct);
+        if (raw is null)
         {
             return [];
         }
 
-        var output = result.StdOut.Replace("\r\n", "\n").TrimEnd('\n');
-        return output.Split('\n', StringSplitOptions.None);
+        // 只去掉最后一个记录终止符，末尾的空 helper 也会重置此前的配置。
+        var output = raw.Replace("\r\n", "\n");
+        return (output.EndsWith('\n') ? output[..^1] : output).Split('\n', StringSplitOptions.None);
     }
 
     private async Task RestoreKeyAsync(

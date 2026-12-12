@@ -13,6 +13,12 @@ public interface IAccountRepository
 
     Task<IReadOnlyList<Account>> GetAllAsync(CancellationToken ct = default);
 
+    async Task<(int Count, string DefaultAlias)> GetSummaryAsync(CancellationToken ct = default)
+    {
+        var accounts = await GetAllAsync(ct);
+        return (accounts.Count, accounts.FirstOrDefault(a => a.IsDefault && a.Enabled)?.DisplayAlias ?? string.Empty);
+    }
+
     Task AddAsync(Account account, CancellationToken ct = default);
 
     Task UpdateAsync(Account account, CancellationToken ct = default);
