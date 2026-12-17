@@ -1,0 +1,179 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:art="using:GitBind.Desktop.Styles"
+        xmlns:controls="using:GitBind.Desktop.Controls"
+        xmlns:vm="using:GitBind.Desktop.ViewModels"
+        xmlns:converters="using:Avalonia.Data.Converters"
+        xmlns:loc="using:GitBind.Desktop.Localization"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="640" d:DesignHeight="780"
+        x:Class="GitBind.Desktop.Views.AccountEditWindow"
+        x:DataType="vm:AccountEditViewModel"
+        Classes="dialog-window"
+        Width="640" Height="780"
+        MinWidth="560" MinHeight="620"
+        CanMinimize="False" CanMaximize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Icon="/Assets/GitBind.ico"
+        Background="{DynamicResource SurfaceBrush}"
+        Title="{Binding WindowTitle}" Opened="OnOpened" KeyDown="OnKeyDown" Closing="OnClosing">
+
+    <Grid RowDefinitions="Auto,*,Auto" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid Grid.Row="0" Classes="dialog-header" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Border Classes="dialog-icon" VerticalAlignment="Top">
+                <Path Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource PrimaryBrush}"
+                      StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="{x:Static art:Glyphs.Account}" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock Classes="dialog-title" Text="{Binding WindowTitle}" />
+                <SelectableTextBlock Classes="caption" IsTabStop="False" LineHeight="20"
+                                     Text="{loc:Loc Accounts.Edit.Description}" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="1" Classes="dialog-body" IsEnabled="{Binding !SaveCommand.IsRunning}"
+                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,4,0" Spacing="12">
+                <!-- 真正需要编辑的字段保留输入控件，说明文字采用可选择正文。 -->
+                <Border Classes="form-section">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource PrimaryBrush}"
+                                  StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center"
+                                  Data="{x:Static art:Glyphs.Identity}" />
+                            <TextBlock Grid.Column="1" Classes="section-title" VerticalAlignment="Center" TextWrapping="Wrap"
+                                       Text="{loc:Loc Accounts.Block.GitInfo}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="146,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+                            <Label Grid.Row="0" Classes="field-label" Target="{Binding #GitNameInput}">
+                                <TextBlock Classes="field-label" TextWrapping="Wrap" Text="{loc:Loc Accounts.CommitName}" />
+                            </Label>
+                            <TextBox x:Name="GitNameInput" Grid.Row="0" Grid.Column="1" Text="{Binding GitName}"
+                                     PlaceholderText="{loc:Loc Accounts.CommitNamePlaceholder}"
+                                     AutomationProperties.Name="{loc:Loc Accounts.CommitName}" AutomationProperties.IsRequiredForForm="True" />
+
+                            <Label Grid.Row="1" Classes="field-label" Target="{Binding #GitEmailInput}">
+                                <TextBlock Classes="field-label" TextWrapping="Wrap" Text="{loc:Loc Accounts.CommitEmail}" />
+                            </Label>
+                            <TextBox x:Name="GitEmailInput" Grid.Row="1" Grid.Column="1" Text="{Binding GitEmail}"
+                                     PlaceholderText="{loc:Loc Accounts.CommitEmailPlaceholder}"
+                                     AutomationProperties.Name="{loc:Loc Accounts.CommitEmail}"
+                                     AutomationProperties.HelpText="{loc:Loc Accounts.CommitEmailHint}" />
+                            <SelectableTextBlock Grid.Row="2" Grid.Column="1" Classes="caption" IsTabStop="False" LineHeight="18"
+                                                 Text="{loc:Loc Accounts.CommitEmailHint}" TextWrapping="Wrap" />
+
+                            <Label Grid.Row="3" Classes="field-label" Target="{Binding #AliasInput}">
+                                <TextBlock Classes="field-label" TextWrapping="Wrap" Text="{loc:Loc Common.Alias}" />
+                            </Label>
+                            <TextBox x:Name="AliasInput" Grid.Row="3" Grid.Column="1" Text="{Binding Alias}"
+                                     PlaceholderText="{loc:Loc Accounts.AliasDefaultToName}"
+                                     AutomationProperties.Name="{loc:Loc Common.Alias}" AutomationProperties.HelpText="{loc:Loc Accounts.AliasDefaultToName}" />
+
+                            <Label Grid.Row="4" Classes="field-label" Target="{Binding #PlatformInput}">
+                                <TextBlock Classes="field-label" TextWrapping="Wrap" Text="{loc:Loc Common.Platform}" />
+                            </Label>
+                            <controls:FormComboBox x:Name="PlatformInput" Grid.Row="4" Grid.Column="1" HorizontalAlignment="Stretch"
+                                      ItemsSource="{Binding Platforms}" SelectedItem="{Binding SelectedPlatform}"
+                                      AutomationProperties.Name="{loc:Loc Common.Platform}">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PlatformOption">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                            <TextBlock Grid.Column="1" MaxWidth="128" Margin="8,0,0,0" Classes="caption" VerticalAlignment="Center"
+                                                       IsVisible="{Binding Host, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                                       Text="{Binding Host}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Host}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </controls:FormComboBox>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="form-section">
+                    <StackPanel Spacing="10">
+                        <StackPanel Spacing="4">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource PrimaryBrush}"
+                                      StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center"
+                                      Data="{x:Static art:Glyphs.Lock}" />
+                                <TextBlock Grid.Column="1" Classes="section-title" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           Text="{loc:Loc Accounts.Block.Https}" />
+                            </Grid>
+                            <SelectableTextBlock Classes="caption" IsTabStop="False" LineHeight="20"
+                                                 Text="{loc:Loc Accounts.Block.Https.Hint}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <Grid ColumnDefinitions="146,*" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="10">
+                            <Label Grid.Row="0" Classes="field-label" Target="{Binding #HttpsUsernameInput}">
+                                <TextBlock Classes="field-label" TextWrapping="Wrap" Text="{loc:Loc Accounts.HttpsUsernameLabel}" />
+                            </Label>
+                            <TextBox x:Name="HttpsUsernameInput" Grid.Row="0" Grid.Column="1" Text="{Binding HttpsUsername}"
+                                     PlaceholderText="{loc:Loc Accounts.HttpsUsernamePlaceholder}"
+                                     AutomationProperties.Name="{loc:Loc Accounts.HttpsUsernameLabel}"
+                                     AutomationProperties.HelpText="{loc:Loc Accounts.Block.Https.Hint}" />
+
+                            <Label Grid.Row="1" Classes="field-label" Target="{Binding #CredentialInput}">
+                                <TextBlock Classes="field-label" TextWrapping="Wrap" Text="{loc:Loc Accounts.Credential}" />
+                            </Label>
+                            <TextBox x:Name="CredentialInput" Grid.Row="1" Grid.Column="1" Text="{Binding HttpsCredential}" PasswordChar="*"
+                                     PlaceholderText="{loc:Loc Accounts.HttpsCredentialPlaceholder}"
+                                     AutomationProperties.Name="{loc:Loc Accounts.Credential}"
+                                     AutomationProperties.HelpText="{loc:Loc Accounts.HttpsCredentialPlaceholder}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <Border Classes="form-section">
+                    <StackPanel Spacing="6">
+                        <Grid ColumnDefinitions="146,Auto,*" ColumnSpacing="12">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center">
+                                <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource PrimaryBrush}"
+                                      StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center"
+                                      Data="{x:Static art:Glyphs.Key}" />
+                                <TextBlock Grid.Column="1" Classes="section-title" VerticalAlignment="Center" TextWrapping="Wrap"
+                                           Text="{loc:Loc Accounts.Block.Ssh}" />
+                            </Grid>
+                            <Button Grid.Column="1" Command="{Binding UploadKeyCommand}" Classes="secondary"
+                                    AutomationProperties.Name="{loc:Loc Accounts.UploadKey}" AutomationProperties.HelpText="{loc:Loc Accounts.Block.Ssh.Hint}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Path Classes="action-glyph"
+                                          Data="{x:Static art:Glyphs.Upload}" />
+                                    <TextBlock Text="{loc:Loc Accounts.UploadKey}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <!-- 移除只作用于当前私钥，按钮与文件名一同展示，避免覆盖区块标题。 -->
+                            <Grid Grid.Column="2" ColumnDefinitions="*,Auto" ColumnSpacing="4" IsVisible="{Binding HasKey}">
+                                <TextBlock Classes="mono muted" VerticalAlignment="Center" Text="{Binding SshKeyFileName}"
+                                           ToolTip.Tip="{Binding SshKeyFileName}" TextTrimming="CharacterEllipsis" />
+                                <Button Grid.Column="1" VerticalAlignment="Center" Classes="ghost icon-action small destructive"
+                                        ToolTip.Tip="{loc:Loc Accounts.ClearKey}" Command="{Binding ClearKeyCommand}"
+                                        AutomationProperties.Name="{loc:Loc Accounts.ClearKey}">
+                                    <Path Classes="action-glyph" Width="12" Height="12" StrokeThickness="1.5"
+                                          Data="{x:Static art:Glyphs.Close}" />
+                                </Button>
+                            </Grid>
+                        </Grid>
+                        <SelectableTextBlock Classes="caption" IsTabStop="False" LineHeight="18"
+                                             Text="{loc:Loc Accounts.Block.Ssh.Hint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" Classes="dialog-footer">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20">
+                <ProgressBar IsVisible="{Binding SaveCommand.IsRunning}" IsIndeterminate="{Binding SaveCommand.IsRunning}"
+                             Height="3" VerticalAlignment="Center" AutomationProperties.Name="{loc:Loc Common.Save}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" IsEnabled="{Binding !SaveCommand.IsRunning}">
+                    <Button Content="{loc:Loc Common.Cancel}" MinWidth="88" Click="OnCancelClick" Classes="ghost" />
+                    <Button Content="{loc:Loc Common.Save}" MinWidth="96" Command="{Binding SaveCommand}" Classes="primary" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

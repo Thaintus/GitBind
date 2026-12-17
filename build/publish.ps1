@@ -1,12 +1,12 @@
 # ============================================================================
-# GitBinder 发布脚本
+# GitBind 发布脚本
 # 用法：.\build\publish.ps1 [-Configuration Release] [-Runtime win-x64] [-Version x.y.z]
 # 说明：分别发布主程序与 CredentialHelper，再合并为共享运行时目录供 Inno Setup 打包。
 # ============================================================================
 param(
     [string]$Configuration = "Release",
     [string]$Runtime = "win-x64",
-    [string]$Version = "1.2.14"
+    [string]$Version = "1.3.9"
 )
 
 $ErrorActionPreference = "Stop"
@@ -94,12 +94,12 @@ $commonArguments = @(
     "-p:Version=$Version"
 )
 
-Write-Host "==> 发布主程序 (GitBinder.Desktop)..." -ForegroundColor Cyan
-dotnet publish (Join-Path $root "src\GitBinder.Desktop\GitBinder.Desktop.csproj") @commonArguments -o $desktopPublish
+Write-Host "==> 发布主程序 (GitBind.Desktop)..." -ForegroundColor Cyan
+dotnet publish (Join-Path $root "src\GitBind.Desktop\GitBind.Desktop.csproj") @commonArguments -o $desktopPublish
 if ($LASTEXITCODE -ne 0) { throw "主程序发布失败，停止打包。" }
 
-Write-Host "==> 发布 CredentialHelper (gitbinder-credential)..." -ForegroundColor Cyan
-dotnet publish (Join-Path $root "src\GitBinder.CredentialHelper\GitBinder.CredentialHelper.csproj") @commonArguments -o $helperPublish
+Write-Host "==> 发布 CredentialHelper (gitbind-credential)..." -ForegroundColor Cyan
+dotnet publish (Join-Path $root "src\GitBind.CredentialHelper\GitBind.CredentialHelper.csproj") @commonArguments -o $helperPublish
 if ($LASTEXITCODE -ne 0) { throw "Credential Helper 发布失败，停止打包。" }
 
 Write-Host "==> 合并共享运行时并剔除调试符号..." -ForegroundColor Cyan
@@ -109,8 +109,8 @@ Remove-DebugAssetReferences $helperPublish
 Merge-PublishDirectory $desktopPublish $applicationDirectory
 Merge-PublishDirectory $helperPublish $applicationDirectory
 foreach ($requiredFile in @(
-    'GitBinder.Desktop.exe', 'GitBinder.Desktop.dll', 'GitBinder.Desktop.deps.json', 'GitBinder.Desktop.runtimeconfig.json',
-    'gitbinder-credential.exe', 'gitbinder-credential.dll', 'gitbinder-credential.deps.json', 'gitbinder-credential.runtimeconfig.json',
+    'GitBind.Desktop.exe', 'GitBind.Desktop.dll', 'GitBind.Desktop.deps.json', 'GitBind.Desktop.runtimeconfig.json',
+    'gitbind-credential.exe', 'gitbind-credential.dll', 'gitbind-credential.deps.json', 'gitbind-credential.runtimeconfig.json',
     'hostfxr.dll', 'hostpolicy.dll', 'coreclr.dll', 'System.Private.CoreLib.dll',
     'libSkiaSharp.dll', 'libHarfBuzzSharp.dll', 'e_sqlite3.dll'
 )) {
@@ -120,10 +120,8 @@ foreach ($requiredFile in @(
 }
 
 Write-Host "==> 复制应用图标..." -ForegroundColor Cyan
-$iconSrc = Join-Path $root "src\GitBinder.Desktop\Assets\avalonia-logo.ico"
-if (Test-Path $iconSrc) {
-    Copy-Item $iconSrc (Join-Path $applicationDirectory "gitbinder.ico") -Force
-}
+$iconSrc = Join-Path $root "src\GitBind.Desktop\Assets\GitBind.ico"
+Copy-Item -LiteralPath $iconSrc -Destination (Join-Path $applicationDirectory "gitbind.ico") -Force
 
 # 清单放在 app 之外，便于量化后续体积变化，不进入用户安装包。
 $payloadFiles = @(Get-ChildItem -LiteralPath $applicationDirectory -Recurse -File)

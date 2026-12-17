@@ -1,0 +1,167 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:art="using:GitBind.Desktop.Styles"
+             xmlns:converters="using:Avalonia.Data.Converters"
+             xmlns:vm="using:GitBind.Desktop.ViewModels"
+             xmlns:views="using:GitBind.Desktop.Views"
+             xmlns:controls="using:GitBind.Desktop.Controls"
+             xmlns:loc="using:GitBind.Desktop.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="GitBind.Desktop.Views.PlatformsView"
+             x:DataType="vm:PlatformsViewModel">
+
+    <Grid Classes="page-layout" RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" Classes="page-header" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="page-title" Text="{loc:Loc Platforms.Title}" />
+                <TextBlock Classes="page-description" Text="{loc:Loc Platforms.Description}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Command="{Binding RestoreDefaultsCommand}" Classes="ghost" VerticalAlignment="Center"
+                        AutomationProperties.Name="{loc:Loc Platforms.RestoreDefaults}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Path Classes="action-glyph" Width="14" Height="14" Data="{x:Static art:Glyphs.Restore}" />
+                        <TextBlock Text="{loc:Loc Platforms.RestoreDefaults}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="PlatformNewButton" Command="{Binding NewCommand}" Classes="primary project-entry create-entry" AutomationProperties.Name="{loc:Loc Common.Add.New}"
+                        AutomationProperties.AcceleratorKey="{x:Static views:MainWindow.NewShortcut}">
+                    <ToolTip.Tip>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="{loc:Loc Platforms.Editor.New}" TextWrapping="Wrap" MaxWidth="320" />
+                            <TextBlock Grid.Column="1" Text="{x:Static views:MainWindow.NewShortcut}"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource NavigationAccentBrush}" />
+                        </Grid>
+                    </ToolTip.Tip>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Classes="action-glyph" Width="14" Height="14" Data="{x:Static art:Glyphs.Plus}" />
+                        <TextBlock Text="{loc:Loc Common.Add.New}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <controls:ListSearchBar Grid.Row="1" Margin="0,16,0,0" Hint="{loc:Loc Platforms.SearchPlaceholder}" />
+
+        <!-- 表头跟随列表实际视口宽度，滚动条出现或收起时保持列对齐。 -->
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Border Classes="card management-table" ClipToBounds="True" IsVisible="{Binding HasItems}">
+                <Grid RowDefinitions="Auto,*" IsVisible="{Binding !HasNoMatches}">
+                    <Border Classes="table-header" Padding="0,9">
+                        <Border Width="{Binding #Rows.Scroll.Viewport.Width}" HorizontalAlignment="Left" Padding="17,0,21,0">
+                            <Grid ColumnDefinitions="36,*,1.2*,96,76,68" ColumnSpacing="12">
+                                <TextBlock Grid.ColumnSpan="2" Text="{loc:Loc Common.Platform}" />
+                                <TextBlock Grid.Column="2" Text="{loc:Loc Common.Host}" />
+                                <TextBlock Grid.Column="3" Text="{loc:Loc Common.Status}" HorizontalAlignment="Center" />
+                                <TextBlock Grid.Column="4" Grid.ColumnSpan="2" Text="{loc:Loc Common.Actions}" HorizontalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </Border>
+                    <ListBox x:Name="Rows" Grid.Row="1" ItemsSource="{Binding FilteredItems}" controls:ListReorder.Scope="Platforms"
+                             AutomationProperties.Name="{loc:Loc Nav.Platforms}"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             AutoScrollToSelectedItem="False" Focusable="False" KeyboardNavigation.TabNavigation="Continue"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <VirtualizingStackPanel />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemContainerTheme>
+                            <ControlTheme TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Template">
+                                    <ControlTemplate>
+                                        <ContentPresenter Name="PART_ContentPresenter"
+                                                          Content="{TemplateBinding Content}"
+                                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                    </ControlTemplate>
+                                </Setter>
+                            </ControlTheme>
+                        </ListBox.ItemContainerTheme>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PlatformItemViewModel">
+                                <Border Classes="card list-card management-card reorder-item"
+                                        controls:ListReorder.IsItem="True" ToolTip.Tip="{loc:Loc Common.Reorder.Hint}">
+                                    <Grid ColumnDefinitions="36,*,1.2*,96,76,68" ColumnSpacing="12" MinHeight="38">
+                                        <Border Grid.ColumnSpan="6" Height="1" Margin="0,0,0,-10" VerticalAlignment="Bottom"
+                                                Background="{DynamicResource BorderBrush}" IsHitTestVisible="False" />
+                                        <Path Classes="reorder-grip" Margin="-12,0,0,0"
+                                              IsVisible="{Binding !$parent[ListBox].((vm:PlatformsViewModel)DataContext).IsPlatformBusy}" />
+                                        <Border Width="36" Height="36" CornerRadius="9" Background="{DynamicResource SecondarySoftBrush}" VerticalAlignment="Center">
+                                            <Path Width="18" Height="18" Stretch="Uniform" Stroke="{DynamicResource SecondaryBrush}" StrokeThickness="1.6"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center" StrokeLineCap="Round"
+                                                  Data="{x:Static art:Glyphs.Platform}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Classes="item-title" VerticalAlignment="Center"
+                                                   Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                        <TextBlock Grid.Column="2" Classes="mono muted" VerticalAlignment="Center"
+                                                   Text="{Binding Host}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Host}"
+                                                   IsVisible="{Binding Host, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+                                        <Border Grid.Column="3" HorizontalAlignment="Center" Classes="badge" Classes.badge-success="{Binding Enabled}"
+                                                Classes.badge-danger="{Binding !Enabled}" MinWidth="76">
+                                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                                <Path Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center"
+                                                      StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round"
+                                                      Stroke="{DynamicResource SuccessBrush}" Data="{x:Static art:Glyphs.Check}" IsVisible="{Binding Enabled}" />
+                                                <Path Width="11" Height="11" Stretch="Uniform" VerticalAlignment="Center"
+                                                      StrokeThickness="1.5" StrokeLineCap="Round" Stroke="{DynamicResource DangerBrush}"
+                                                      Data="{x:Static art:Glyphs.Blocked}" IsVisible="{Binding !Enabled}" />
+                                                <TextBlock Text="{Binding StatusText}" FontWeight="SemiBold" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Button Grid.Column="4" Content="{Binding ToggleText}" Classes="compact" Classes.secondary="{Binding !Enabled}"
+                                                MinWidth="64" MinHeight="32" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                Command="{Binding $parent[ItemsControl].((vm:PlatformsViewModel)DataContext).ToggleEnabledCommand}"
+                                                CommandParameter="{Binding}" AutomationProperties.HelpText="{Binding Name}" />
+                                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                            <Button Command="{Binding $parent[ItemsControl].((vm:PlatformsViewModel)DataContext).StartEditCommand}"
+                                                    CommandParameter="{Binding}" AutomationProperties.HelpText="{Binding Name}" Classes="ghost icon-action"
+                                                    ToolTip.Tip="{loc:Loc Common.Edit}" AutomationProperties.Name="{loc:Loc Common.Edit}">
+                                                <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Edit}" />
+                                            </Button>
+                                            <Button ToolTip.Tip="{loc:Loc Common.Delete}" AutomationProperties.Name="{loc:Loc Common.Delete}"
+                                                    Command="{Binding $parent[ItemsControl].((vm:PlatformsViewModel)DataContext).DeleteCommand}"
+                                                    CommandParameter="{Binding}" AutomationProperties.HelpText="{Binding Name}" Classes="ghost icon-action destructive">
+                                                <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Trash}" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <Border Classes="card empty-state" IsVisible="{Binding !HasItems}">
+                <StackPanel Spacing="14" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360">
+                    <Border Width="48" Height="48" CornerRadius="14" Background="{DynamicResource SecondarySoftBrush}" HorizontalAlignment="Center">
+                        <Path Width="23" Height="23" Stretch="Uniform" Stroke="{DynamicResource SecondaryBrush}" StrokeThickness="1.6"
+                              HorizontalAlignment="Center" VerticalAlignment="Center" StrokeLineCap="Round"
+                              Data="{x:Static art:Glyphs.Platform}" />
+                    </Border>
+                    <TextBlock Classes="section-title" Text="{loc:Loc Platforms.Empty}" TextAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Classes="page-description" Margin="0,-6,0,0" Text="{loc:Loc Platforms.EmptyHint}" TextAlignment="Center" />
+                    <Button Content="{loc:Loc Common.Add.New}" Command="{Binding NewCommand}" Classes="secondary" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+            <Border Classes="card empty-state" IsVisible="{Binding HasNoMatches}">
+                <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360">
+                    <Border Classes="icon-tile" HorizontalAlignment="Center" Margin="0,0,0,4">
+                        <Path Data="{x:Static art:Glyphs.NoResults}" />
+                    </Border>
+                    <TextBlock Classes="section-title" Text="{loc:Loc Common.Search.NoResults}" TextAlignment="Center" TextWrapping="Wrap" />
+                    <TextBlock Classes="page-description" Text="{loc:Loc Common.Search.NoResultsHint}" TextAlignment="Center" />
+                    <Button Content="{loc:Loc Common.Search.Clear}" Command="{Binding ClearSearchCommand}"
+                            Classes="secondary" Margin="0,6,0,0" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

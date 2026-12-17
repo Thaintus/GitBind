@@ -1,4 +1,4 @@
--- GitBinder 增量迁移 004：完整邮箱配置快照。
+-- GitBind 增量迁移 004：完整邮箱配置快照。
 -- 对应 DatabaseInitializer.MigrateRepositoryEmailConfigSnapshot。
 -- 应用启动时先检查 pragma_table_info('repository_snapshots')，仅在字段不存在时执行。
 -- 本文件是增量 SQL 参考；已自动迁移的环境或按 001 新建的环境无需手动执行。

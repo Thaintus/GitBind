@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/GitBind.Application/GitBind.Application.csproj" />
+    <Project Path="src/GitBind.CredentialHelper/GitBind.CredentialHelper.csproj" />
+    <Project Path="src/GitBind.Desktop/GitBind.Desktop.csproj" />
+    <Project Path="src/GitBind.Domain/GitBind.Domain.csproj" />
+    <Project Path="src/GitBind.Infrastructure/GitBind.Infrastructure.csproj" />
+    <Project Path="src/GitBind.Platform/GitBind.Platform.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/GitBind.Tests/GitBind.Tests.csproj" />
+  </Folder>
+</Solution>

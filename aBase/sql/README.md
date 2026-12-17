@@ -1,6 +1,6 @@
 # 数据库初始化说明
 
-`001_initial_schema.sql` 用于新环境创建 GitBinder 所需的数据表，包括：
+`001_initial_schema.sql` 用于新环境创建 GitBind 所需的数据表，包括：
 
 - `platforms`       平台目录（用户可维护平台名称与 Host，支持启用/禁用）
 - `accounts`        账号（Commit Identity + Authentication Identity 元数据，含 platform_id/platform_name）
@@ -22,8 +22,8 @@
 
 ## 关键约定
 
-- 数据库为 SQLite，文件位于 `%LOCALAPPDATA%\GitBinder\gitbinder.db`。
-- 应用启动时由 `GitBinder.Infrastructure.Persistence.Schema` 幂等建表，本 SQL 文件是与代码保持同步的**权威表结构参考**。
+- Windows 新库位于 `%LOCALAPPDATA%\GitBind\gitbind.db`。仅有旧版数据库时，继续使用 `%LOCALAPPDATA%\GitBinder\gitbinder.db`。两者使用同一套 SQLite 表结构。
+- 应用启动时由 `GitBind.Infrastructure.Persistence.Schema` 幂等建表，本 SQL 文件是与代码保持同步的**权威表结构参考**。
 - 修改 `Schema.cs` 时，务必同步更新本目录下的 `001_initial_schema.sql`。
 - `repository_snapshots.email_config_json`：SQL NULL 表示旧版本快照；新快照 JSON 保存 `UserEmail`、`AuthorEmail`、`CommitterEmail`，每项 null 表示未配置，空字符串表示显式留空。损坏、缺字段或内容为 JSON null 的快照会报错，不能当成旧快照或未配置处理。
 - **Secret（Password / Token / SSH Passphrase）不落入本库**，数据库仅保存 `*_secret_id` 引用，明文由 DPAPI 加密后存放于 `secrets\` 目录。

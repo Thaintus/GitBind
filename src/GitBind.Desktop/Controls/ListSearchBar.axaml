@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:art="using:GitBind.Desktop.Styles"
+             xmlns:loc="using:GitBind.Desktop.Localization"
+             xmlns:views="using:GitBind.Desktop.Views"
+             xmlns:controls="using:GitBind.Desktop.Controls"
+             xmlns:vm="using:GitBind.Desktop.ViewModels"
+             x:Class="GitBind.Desktop.Controls.ListSearchBar"
+             x:DataType="vm:IListSearch">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <Border Classes="searchbar">
+            <Grid>
+                <TextBox x:Name="Query" Classes="search-input" Padding="38,6,60,6"
+                         Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         PlaceholderText="{Binding $parent[controls:ListSearchBar].Hint}"
+                         AutomationProperties.Name="{Binding $parent[controls:ListSearchBar].Hint}"
+                         AutomationProperties.AcceleratorKey="{x:Static views:MainWindow.SearchShortcut}" />
+                <Path Classes="search-symbol" Width="16" Height="16" Margin="13,0,0,0"
+                      HorizontalAlignment="Left" VerticalAlignment="Center" Stretch="Uniform" StrokeLineCap="Round"
+                      StrokeThickness="1.7" IsHitTestVisible="False"
+                      Data="{x:Static art:Glyphs.Search}" />
+                <Border Classes="search-shortcut" IsHitTestVisible="False" IsVisible="{Binding !HasSearchText}">
+                    <TextBlock Text="{x:Static views:MainWindow.SearchShortcut}" />
+                </Border>
+                <Button Command="{Binding ClearSearchCommand}" Click="OnClearClick" Classes="ghost icon-action small"
+                        IsVisible="{Binding HasSearchText}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                        ToolTip.Tip="{loc:Loc Common.Search.Clear}" AutomationProperties.Name="{loc:Loc Common.Search.Clear}">
+                    <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Close}" />
+                </Button>
+            </Grid>
+        </Border>
+        <Border Grid.Column="1" Classes="search-count" Classes.filtering="{Binding HasSearchText}" VerticalAlignment="Center">
+            <TextBlock Classes="caption" FontWeight="Medium" Text="{Binding VisibleCountLabel}"
+                       VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,11 +1,13 @@
-Package: gitbinder
+Package: gitbind
+Conflicts: gitbinder
+Replaces: gitbinder
 Version: __VERSION__
 Architecture: __ARCHITECTURE__
-Maintainer: GitBinder contributors <noreply@github.com>
+Maintainer: GitBind contributors <noreply@github.com>
 Installed-Size: __INSTALLED_SIZE__
 Section: devel
 Priority: optional
-Homepage: https://github.com/thaintus/GitBand
+Homepage: https://github.com/Thaintus/GitBind
 Depends: libc6 (>= 2.35), libgcc-s1, libstdc++6, libgssapi-krb5-2, libicu78 | libicu76 | libicu74 | libicu72 | libicu70, libssl3t64 | libssl3, libbrotli1, tzdata, zlib1g, ca-certificates, libx11-6, libice6, libsm6, libfontconfig1, libxext6, libxrandr2, libxi6, libxcursor1, libsecret-1-0, dbus-user-session, xdg-utils, git, openssh-client
 Recommends: gnome-keyring | keepassxc, fonts-noto-cjk, xwayland
 Description: Local Git identity and repository account manager

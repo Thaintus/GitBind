@@ -2,7 +2,7 @@
 
 ## 当前定位
 
-Linux 提供 x64 / ARM64 的 `.deb` 和便携 `.tar.gz` 实验包，版本与 Windows/macOS 一致。当前由 Windows 跨平台发布，包结构与原生架构校验不等于 Linux 安装、桌面启动、密钥环或 Git 操作验收。具体批次及实际检查结果见 [迭代记录](../iteration/V1-首版开发.md)。
+Linux 提供 x64 / ARM64 的 `.deb` 和便携 `.tar.gz` 实验包，版本以实际发布产物为准，不保证与 Windows 同步。当前由 Windows 跨平台发布，包结构与原生架构校验不等于 Linux 安装、桌面启动、密钥环或 Git 操作验收。具体批次及实际检查结果见 [迭代记录](../iteration/V1-首版开发.md)。
 
 目标环境为 Ubuntu 22.04 / 24.04、Debian 12 及满足依赖的 glibc 桌面发行版；不是 Alpine/musl、32 位系统或无图形会话的服务器包。ARM64 包需要 ARM64 系统，不能在普通 x64 电脑直接运行。其他发行版须单独验收。
 
@@ -22,12 +22,18 @@ pwsh -File ./build/build-linux.ps1 -Version 1.2.0 -Runtime linux-x64
 
 | 系统架构 | Debian/Ubuntu 安装包 | 便携包 |
 | --- | --- | --- |
-| x64 / amd64 | `gitbinder_1.2.0_amd64.deb` | `GitBinder-1.2.0-linux-x64.tar.gz` |
-| ARM64 / arm64 | `gitbinder_1.2.0_arm64.deb` | `GitBinder-1.2.0-linux-arm64.tar.gz` |
+| x64 / amd64 | `gitbind_1.2.0_amd64.deb` | `GitBind-1.2.0-linux-x64.tar.gz` |
+| ARM64 / arm64 | `gitbind_1.2.0_arm64.deb` | `GitBind-1.2.0-linux-arm64.tar.gz` |
 
 脚本为每次打包创建独立的 `artifacts/linux/<批次>/`，分别发布 Desktop 和 Credential Helper，再合并到同一目录；同名文件必须哈希一致。使用自包含、非单文件、不裁剪发布，包含 .NET 运行时。包内显式记录 root 所有权、目录/ELF 可执行文件 `0755` 与普通文件 `0644`，并检查关键 ELF 的 CPU 架构。`.deb` 是包含 `debian-binary`、`control.tar.gz`、`data.tar.gz` 的标准 ar 归档，无安装/卸载脚本。
 
 遇到同名历史包或校验文件时拒绝覆盖；不清理 Windows/macOS 的发布目录与产物，也不修改用户数据库或 Git 配置。安装包继续作为本地产物，不纳入 Git 提交。
+
+## 从旧版升级
+
+Debian 包名由 `gitbinder` 改为 `gitbind`，通过 `Conflicts` 和 `Replaces` 声明替换。原路径 `/opt/gitbinder/gitbinder-credential` 保留一个转发脚本，直接执行新版凭据助手并传递原始参数。便携包不会在系统目录创建入口，更换路径前请先关闭全局模式并解除受影响的 HTTPS 绑定，随后通过新版重新绑定。
+
+数据根下若只有 `GitBinder/gitbinder.db`，继续使用旧版目录。密钥环的服务标识和已保存的凭据引用保持不变。
 
 ## 安装与运行依赖
 
@@ -35,13 +41,13 @@ pwsh -File ./build/build-linux.ps1 -Version 1.2.0 -Runtime linux-x64
 
 ```bash
 # 按电脑架构选择对应文件
-sudo apt install ./gitbinder_1.2.0_amd64.deb
-# ARM64 系统改为 ./gitbinder_1.2.0_arm64.deb
+sudo apt install ./gitbind_1.2.0_amd64.deb
+# ARM64 系统改为 ./gitbind_1.2.0_arm64.deb
 ```
 
-程序安装到 `/opt/gitbinder/`，桌面启动项位于 `/usr/share/applications/gitbinder.desktop`，图标位于 hicolor 的 256×256 应用目录。请以普通桌面登录用户启动，不要 `sudo` 启动应用。安装包自身未签名，应核对发布来源和 SHA256；校验文件只能证明文件一致性，不能独立证明来源可信。
+程序安装到 `/opt/gitbind/`，桌面启动项位于 `/usr/share/applications/gitbind.desktop`，图标位于 hicolor 的 256×256 应用目录。请以普通桌面登录用户启动，不要 `sudo` 启动应用。安装包自身未签名，应核对发布来源和 SHA256；校验文件只能证明文件一致性，不能独立证明来源可信。
 
-便携包需完整解压到新的固定目录并保留权限，然后运行 `./GitBinder.Desktop`。`gitbinder-credential` 必须与主程序同目录。配置绑定后 Git 会引用 Helper 的绝对路径，因此不要随意移动或删除程序目录；它不同于可相对定位的源码目录。
+便携包需完整解压到新的固定目录并保留权限，然后运行 `./GitBind.Desktop`。`gitbind-credential` 必须与主程序同目录。配置绑定后 Git 会引用 Helper 的绝对路径，因此不要随意移动或删除程序目录；它不同于可相对定位的源码目录。
 
 自包含不等于零系统依赖：
 
@@ -54,7 +60,7 @@ sudo apt install ./gitbinder_1.2.0_amd64.deb
 
 ## 数据、认证与托盘
 
-Desktop 与 Helper 共用 `PlatformPaths`。设置有效绝对路径 `XDG_DATA_HOME` 时使用 `$XDG_DATA_HOME/GitBinder/`，否则使用 `~/.local/share/GitBinder/`，其中包含数据库、日志和私钥副本。二者必须在同一用户、相同 XDG 与会话环境下运行；不要直接复制 Windows DPAPI 或 macOS 钥匙串数据当作凭据迁移。
+Desktop 与 Helper 共用 `PlatformPaths`。设置有效绝对路径 `XDG_DATA_HOME` 时使用 `$XDG_DATA_HOME/GitBind/`，否则使用 `~/.local/share/GitBind/`，其中包含数据库、日志和私钥副本。二者必须在同一用户、相同 XDG 与会话环境下运行；不要直接复制 Windows DPAPI 或 macOS 钥匙串数据当作凭据迁移。
 
 HTTPS 凭据经 libsecret 原生 API 存入 Secret Service，数据库只保存引用；不通过 shell/进程参数传入秘密、不落明文备用文件。保存可能要求创建/解锁密钥环并授权，删除可能出现系统确认。后台助手读取不使用 `UNLOCK`，锁定或服务不可用时失败，不尝试其他账号。调用在线程池执行并带取消与 30 秒超时。Secret Service 依赖当前用户会话，不应描述为对同一登录用户下其他应用的强隔离。
 

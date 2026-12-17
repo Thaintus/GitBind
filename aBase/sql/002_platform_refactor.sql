@@ -1,6 +1,6 @@
 -- ============================================================================
--- GitBinder 增量迁移 002：平台目录与账号平台字段重构
--- 对应代码：src/GitBinder.Infrastructure/DependencyInjection.cs (DatabaseInitializer)
+-- GitBind 增量迁移 002：平台目录与账号平台字段重构
+-- 对应代码：src/GitBind.Infrastructure/DependencyInjection.cs (DatabaseInitializer)
 -- 说明：应用启动时 DatabaseInitializer 会自动执行等价迁移，本文件作为
 --       可审计的增量 SQL 参考。已执行过自动迁移的环境无需重复执行。
 -- ============================================================================

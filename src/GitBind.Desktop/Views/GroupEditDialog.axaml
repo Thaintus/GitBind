@@ -1,0 +1,59 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:art="using:GitBind.Desktop.Styles"
+        xmlns:loc="using:GitBind.Desktop.Localization"
+        x:Class="GitBind.Desktop.Views.GroupEditDialog"
+        Classes="dialog-window"
+        Width="464" MinHeight="280" MaxHeight="520" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False"
+        CanMinimize="False" CanMaximize="False"
+        WindowStartupLocation="CenterOwner"
+        Icon="/Assets/GitBind.ico"
+        Background="{DynamicResource SurfaceBrush}"
+        Opened="OnOpened" Closing="OnClosing" KeyDown="OnKeyDown">
+    <Grid RowDefinitions="Auto,*,Auto" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid Classes="dialog-header" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Border Classes="dialog-icon" VerticalAlignment="Top">
+                <Path Width="20" Height="20" Stretch="Uniform"
+                      Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="{x:Static art:Glyphs.Group}" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Name="Heading" Classes="dialog-title" />
+                <SelectableTextBlock Text="{loc:Loc Key=Groups.EditorHint}" Classes="caption" IsTabStop="False"
+                                     LineHeight="20" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+        <ScrollViewer Grid.Row="1" Classes="dialog-body" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,4,0" Spacing="14">
+                <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <Label Classes="field-label" Target="{Binding #NameInput}">
+                            <TextBlock Text="{loc:Loc Key=Groups.Name}" Classes="field-label" TextWrapping="Wrap" />
+                        </Label>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Classes="caption" Text="{Binding #NameInput.Text.Length, FallbackValue=0}" />
+                            <TextBlock Classes="caption" Text="/" />
+                            <TextBlock Classes="caption" Text="{Binding #NameInput.MaxLength}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBox x:Name="NameInput" Text="" MaxLength="60" MinHeight="40" AutomationProperties.IsRequiredForForm="True"
+                             PlaceholderText="{loc:Loc Key=Groups.NamePlaceholder}"
+                             AutomationProperties.Name="{loc:Loc Key=Groups.Name}" AutomationProperties.HelpText="{loc:Loc Key=Groups.EditorHint}" />
+                </StackPanel>
+                <Border x:Name="ErrorPanel" IsVisible="False" Classes="dialog-error">
+                    <SelectableTextBlock x:Name="ErrorText" AutomationProperties.LiveSetting="Polite" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="2" Classes="dialog-footer">
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="{loc:Loc Key=Common.Cancel}" Classes="ghost"
+                        MinWidth="88" Click="OnCancelClick" />
+                <Button x:Name="SaveButton" Content="{loc:Loc Key=Common.Save}" Classes="primary"
+                        MinWidth="96" IsDefault="True" Click="OnSaveClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

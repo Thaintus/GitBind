@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run on macOS only. Creates a signed copy and an unnotarized DMG, never modifies the source app.
-# Usage: bash finalize-macos.sh [GitBinder.app] [output-directory] [signing-identity-or--]
+# Usage: bash finalize-macos.sh [GitBind.app] [output-directory] [signing-identity-or--]
 set -euo pipefail
 
 if [[ "$(/usr/bin/uname -s)" != "Darwin" ]]; then
@@ -9,18 +9,18 @@ if [[ "$(/usr/bin/uname -s)" != "Darwin" ]]; then
 fi
 
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-source_app="${1:-$script_dir/GitBinder.app}"
+source_app="${1:-$script_dir/GitBind.app}"
 output_dir="${2:-$script_dir}"
 signing_identity="${3:--}"
 entitlements="$script_dir/entitlements.plist"
 
 if [[ ! -d "$source_app" || ! -f "$source_app/Contents/Info.plist" || ! -f "$entitlements" ]]; then
-    printf '%s\n' 'Expected GitBinder.app and entitlements.plist. Check the input paths.' >&2
+    printf '%s\n' 'Expected GitBind.app and entitlements.plist. Check the input paths.' >&2
     exit 1
 fi
 source_app="$(cd -- "$source_app" && pwd -P)"
-if [[ "$(basename -- "$source_app")" != "GitBinder.app" ]]; then
-    printf '%s\n' 'The source bundle must be named GitBinder.app.' >&2
+if [[ "$(basename -- "$source_app")" != "GitBind.app" ]]; then
+    printf '%s\n' 'The source bundle must be named GitBind.app.' >&2
     exit 1
 fi
 for tool in /usr/bin/codesign /usr/bin/hdiutil /usr/bin/ditto /usr/bin/file /usr/bin/lipo /usr/bin/shasum; do
@@ -35,7 +35,7 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     printf '%s\n' 'Unexpected bundle version.' >&2
     exit 1
 fi
-architecture="$(/usr/bin/lipo -archs "$source_app/Contents/MacOS/GitBinder.Desktop")"
+architecture="$(/usr/bin/lipo -archs "$source_app/Contents/MacOS/GitBind.Desktop")"
 case "$architecture" in
     arm64) runtime='osx-arm64' ;;
     x86_64) runtime='osx-x64' ;;
@@ -71,16 +71,16 @@ else
     signature_label='developerid'
     signing_options+=(--timestamp --options runtime)
 fi
-dmg_name="GitBinder-$version-$runtime-$signature_label-unnotarized.dmg"
+dmg_name="GitBind-$version-$runtime-$signature_label-unnotarized.dmg"
 dmg_path="$output_dir/$dmg_name"
 if [[ -e "$dmg_path" || -e "$dmg_path.sha256" ]]; then
     printf 'Refusing to overwrite an existing package: %s\n' "$dmg_path" >&2
     exit 1
 fi
 
-staging_dir="$(/usr/bin/mktemp -d "$output_dir/.gitbinder-macos-XXXXXX")"
+staging_dir="$(/usr/bin/mktemp -d "$output_dir/.gitbind-macos-XXXXXX")"
 image_dir="$staging_dir/image"
-signed_app="$image_dir/GitBinder.app"
+signed_app="$image_dir/GitBind.app"
 mkdir -p -- "$image_dir"
 /usr/bin/ditto "$source_app" "$signed_app"
 
@@ -89,13 +89,13 @@ while IFS= read -r -d '' native_file; do
     if /usr/bin/file -b "$native_file" | /usr/bin/grep -q 'Mach-O'; then
         chmod 755 "$native_file"
         case "$native_file" in
-            */GitBinder.Desktop|*/gitbinder-credential) continue ;;
+            */GitBind.Desktop|*/gitbind-credential) continue ;;
         esac
         /usr/bin/codesign "${signing_options[@]}" "$native_file"
     fi
 done < <(/usr/bin/find "$signed_app/Contents" -type f -print0)
 
-for executable in GitBinder.Desktop gitbinder-credential; do
+for executable in GitBind.Desktop gitbind-credential; do
     executable_path="$signed_app/Contents/MacOS/$executable"
     if [[ ! -f "$executable_path" ]]; then
         printf 'Missing required executable: %s\n' "$executable" >&2
@@ -109,7 +109,7 @@ done
 
 # --deep is used only for verification, not signing nested binaries.
 ln -s /Applications "$image_dir/Applications"
-/usr/bin/hdiutil create -volname 'GitBinder' -srcfolder "$image_dir" -format UDZO -fs HFS+ "$dmg_path"
+/usr/bin/hdiutil create -volname 'GitBind' -srcfolder "$image_dir" -format UDZO -fs HFS+ "$dmg_path"
 if [[ "$signing_identity" != '-' ]]; then
     /usr/bin/codesign --force --timestamp --sign "$signing_identity" "$dmg_path"
 fi

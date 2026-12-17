@@ -1,0 +1,51 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:art="using:GitBind.Desktop.Styles"
+        xmlns:local="using:GitBind.Desktop.Views"
+        xmlns:loc="using:GitBind.Desktop.Localization"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="460" d:DesignHeight="260"
+        x:Class="GitBind.Desktop.Views.ConfirmationDialog"
+        x:DataType="local:ConfirmationDialog"
+        Classes="dialog-window"
+        Width="500" MinWidth="380" MinHeight="208" MaxHeight="560" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False"
+        CanMinimize="False" CanMaximize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource SurfaceBrush}"
+        Icon="/Assets/GitBind.ico"
+        KeyDown="OnKeyDown"
+        Title="{Binding Title}">
+
+    <Grid RowDefinitions="Auto,*,Auto" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid Classes="dialog-header" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Border Classes="dialog-icon" Background="{DynamicResource WarningSoftBrush}" VerticalAlignment="Center">
+                <Path Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource WarningBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="{x:Static art:Glyphs.Warning}" />
+            </Border>
+            <TextBlock Grid.Column="1" Classes="dialog-title" Text="{Binding Title}" VerticalAlignment="Center" />
+        </Grid>
+        <ScrollViewer Grid.Row="1" Classes="dialog-body" MaxHeight="300"
+                      HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <Border Classes="notice-body">
+                <SelectableTextBlock FontSize="14" LineHeight="24" Foreground="{DynamicResource TextPrimaryBrush}"
+                                     Text="{Binding Message}" TextWrapping="Wrap" Focusable="True"
+                                     SelectionBrush="{DynamicResource PrimaryBrush}" SelectionForegroundBrush="{DynamicResource OnPrimaryBrush}"
+                                     AutomationProperties.Name="{loc:Loc Notice.Content}"
+                                     AutomationProperties.HelpText="{loc:Loc Notice.SelectToCopy}" />
+            </Border>
+        </ScrollViewer>
+        <Border Grid.Row="2" Classes="dialog-footer">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <TextBlock Classes="caption" VerticalAlignment="Center"
+                           Text="{loc:Loc Notice.SelectToCopy}" TextWrapping="Wrap" LineHeight="18" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                    <Button MinWidth="88" Content="{Binding CancelText}" Click="OnCancelClick" Classes="secondary" IsDefault="True" />
+                    <Button MinWidth="96" Content="{Binding ConfirmText}" Click="OnConfirmClick" Classes="danger" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

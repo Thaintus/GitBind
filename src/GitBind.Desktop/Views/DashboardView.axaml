@@ -1,0 +1,173 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:art="using:GitBind.Desktop.Styles"
+             xmlns:vm="using:GitBind.Desktop.ViewModels"
+             xmlns:converters="using:Avalonia.Data.Converters"
+             xmlns:loc="using:GitBind.Desktop.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="GitBind.Desktop.Views.DashboardView"
+             x:DataType="vm:DashboardViewModel">
+
+    <ScrollViewer Classes="page-scroll" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="scroll-content" Spacing="20">
+            <StackPanel Classes="page-header" Spacing="4">
+                <TextBlock Classes="page-title" Text="{loc:Loc Dashboard.Title}" />
+                <TextBlock Classes="page-description" Text="{loc:Loc Dashboard.Description}" />
+            </StackPanel>
+
+            <StackPanel>
+                <Border CornerRadius="10,10,0,0" BorderThickness="1,1,1,0" BorderBrush="{DynamicResource BorderBrush}" Background="{StaticResource IdentityPanelBrush}" ClipToBounds="True">
+                    <Grid ColumnDefinitions="3*,2*" MinHeight="144">
+                        <StackPanel Margin="26,20,8,20" VerticalAlignment="Center" Spacing="6">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Path Width="15" Height="15" VerticalAlignment="Center" Stretch="Uniform"
+                                      Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.5" StrokeJoin="Round"
+                                      Data="{x:Static art:Glyphs.Star}" />
+                                <TextBlock Text="{loc:Loc Dashboard.DefaultAccountLabel}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource PrimaryBrush}" />
+                            </StackPanel>
+                            <Grid>
+                                <TextBlock Text="{Binding DefaultAccountAlias}" Classes="identity-name"
+                                           ToolTip.Tip="{Binding DefaultAccountAlias}" />
+                                <TextBlock Text="{loc:Loc Common.NotSet}" Classes="identity-name"
+                                           IsVisible="{Binding DefaultAccountAlias, Converter={x:Static converters:StringConverters.IsNullOrEmpty}}" />
+                            </Grid>
+                            <TextBlock Classes="identity-hint" Text="{loc:Loc Dashboard.GlobalHint}"
+                                       IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).GlobalModeEnabled}" />
+                            <Grid IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).GlobalModeDisabled}">
+                                <TextBlock Classes="identity-hint" Text="{loc:Loc Dashboard.IdentityHint}"
+                                           IsVisible="{Binding DefaultAccountAlias, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}" />
+                                <TextBlock Classes="identity-hint" Text="{loc:Loc Dashboard.NoDefaultHint}"
+                                           IsVisible="{Binding DefaultAccountAlias, Converter={x:Static converters:StringConverters.IsNullOrEmpty}}" />
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- 与应用标识呼应的提交与合并线稿。只填充右列，长账号名在左列内省略。 -->
+                        <Viewbox Grid.Column="1" Stretch="Uniform" MaxHeight="144" HorizontalAlignment="Right"
+                                 VerticalAlignment="Center" Margin="8,0,22,0" IsHitTestVisible="False">
+                            <Canvas Width="344" Height="144">
+                                <Path Stroke="{DynamicResource TrackGuideBrush}" StrokeThickness="1" Stretch="None"
+                                      Data="M32,32 H312 M8,72 H336 M32,112 H312 M52,12 V132 M100,12 V132 M148,12 V132 M196,12 V132 M244,12 V132 M292,12 V132" />
+                                <Path Stroke="{DynamicResource TrackBranchBrush}" StrokeThickness="2.5" Stretch="None"
+                                      Data="M52,72 C86,72 66,32 100,32 H196 C230,32 210,72 244,72" />
+                                <Path Stroke="{DynamicResource TrackMergeBrush}" StrokeThickness="2.5" Stretch="None"
+                                      Data="M100,72 C134,72 114,112 148,112 H244 C278,112 258,72 292,72" />
+                                <Path Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="3" Stretch="None"
+                                      StrokeLineCap="Round" Data="M16,72 H324" />
+                                <Path Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource TrackBranchBrush}" StrokeThickness="3" Stretch="None"
+                                      Data="M106,32 A6,6 0 1 1 94,32 A6,6 0 1 1 106,32 M202,32 A6,6 0 1 1 190,32 A6,6 0 1 1 202,32" />
+                                <Path Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource TrackMergeBrush}" StrokeThickness="3" Stretch="None"
+                                      Data="M154,112 A6,6 0 1 1 142,112 A6,6 0 1 1 154,112 M250,112 A6,6 0 1 1 238,112 A6,6 0 1 1 250,112" />
+                                <Path Fill="{DynamicResource SurfaceBrush}" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="3" Stretch="None"
+                                      Data="M58,72 A6,6 0 1 1 46,72 A6,6 0 1 1 58,72 M106,72 A6,6 0 1 1 94,72 A6,6 0 1 1 106,72 M250,72 A6,6 0 1 1 238,72 A6,6 0 1 1 250,72 M298,72 A6,6 0 1 1 286,72 A6,6 0 1 1 298,72" />
+                                <Border Canvas.Left="145" Canvas.Top="45" Width="54" Height="54" CornerRadius="16"
+                                        Background="{DynamicResource SurfaceBrush}" Padding="5" IsHitTestVisible="False">
+                                    <Image Source="/Assets/GitBind.png" RenderOptions.BitmapInterpolationMode="HighQuality" />
+                                </Border>
+                            </Canvas>
+                        </Viewbox>
+                    </Grid>
+                </Border>
+                <Border Classes="card" CornerRadius="0,0,10,10" Padding="6">
+                    <Grid ColumnDefinitions="*,1,*,1,*">
+                        <Button Grid.Column="0" Classes="stat-link"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenAccountsCommand}"
+                                AutomationProperties.Name="{loc:Loc Dashboard.ManageAccounts}" ToolTip.Tip="{loc:Loc Dashboard.ManageAccounts}">
+                            <Grid ColumnDefinitions="36,*,Auto" ColumnSpacing="12">
+                                <Border Classes="icon-tile">
+                                    <Path Data="{x:Static art:Glyphs.Account}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Classes="caption" Text="{loc:Loc Dashboard.AccountCount}" TextWrapping="Wrap" />
+                                    <TextBlock Classes="stat-value" Text="{Binding AccountCount}" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding AccountCount}" />
+                                </StackPanel>
+                                <Path Grid.Column="2" Classes="action-glyph" Width="7" Height="12" Data="{x:Static art:Glyphs.ChevronRight}" />
+                            </Grid>
+                        </Button>
+                        <Border Grid.Column="1" Background="{DynamicResource BorderBrush}" Margin="0,12" />
+                        <Button Grid.Column="2" Classes="stat-link"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenProjectsCommand}"
+                                AutomationProperties.Name="{loc:Loc Dashboard.ManageProjects}" ToolTip.Tip="{loc:Loc Dashboard.ManageProjects}">
+                            <Grid ColumnDefinitions="36,*,Auto" ColumnSpacing="12">
+                                <Border Classes="icon-tile">
+                                    <Path Data="{x:Static art:Glyphs.Folder}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Classes="caption" Text="{loc:Loc Dashboard.ProjectCount}" TextWrapping="Wrap" />
+                                    <TextBlock Classes="stat-value" Text="{Binding ProjectCount}" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding ProjectCount}" />
+                                </StackPanel>
+                                <Path Grid.Column="2" Classes="action-glyph" Width="7" Height="12" Data="{x:Static art:Glyphs.ChevronRight}" />
+                            </Grid>
+                        </Button>
+                        <Border Grid.Column="3" Background="{DynamicResource BorderBrush}" Margin="0,12" />
+                        <Button Grid.Column="4" Classes="stat-link"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).OpenProjectsCommand}"
+                                AutomationProperties.Name="{loc:Loc Dashboard.ManageBindings}" ToolTip.Tip="{loc:Loc Dashboard.ManageBindings}">
+                            <Grid ColumnDefinitions="36,*,Auto" ColumnSpacing="12">
+                                <Border Classes="icon-tile">
+                                    <Path Data="{x:Static art:Glyphs.Link}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2">
+                                    <TextBlock Classes="caption" Text="{loc:Loc Dashboard.BindingCount}" TextWrapping="Wrap" />
+                                    <TextBlock Classes="stat-value" Text="{Binding BindingCount}" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="{Binding BindingCount}" />
+                                </StackPanel>
+                                <Path Grid.Column="2" Classes="action-glyph" Width="7" Height="12" Data="{x:Static art:Glyphs.ChevronRight}" />
+                            </Grid>
+                        </Button>
+                    </Grid>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="12" Margin="0,2,0,0">
+                <TextBlock Classes="section-title" Text="{loc:Loc Dashboard.QuickActions}" />
+                <Border Classes="card" Padding="5">
+                    <StackPanel>
+                        <Button Classes="quick-action"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).AddAccountCommand}"
+                                AutomationProperties.Name="{loc:Loc Accounts.New}">
+                            <Grid ColumnDefinitions="36,*,Auto" ColumnSpacing="14" RowDefinitions="Auto,Auto" RowSpacing="3">
+                                <Border Grid.RowSpan="2" Classes="icon-tile quick-icon">
+                                    <Path Data="{x:Static art:Glyphs.AddAccount}" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Classes="field-label" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap" Text="{loc:Loc Accounts.New}" />
+                                <Path Grid.Column="2" Grid.RowSpan="2" Classes="action-glyph" Width="14" Height="14" Data="{x:Static art:Glyphs.ArrowRight}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="page-description" Text="{loc:Loc Dashboard.AddAccountHint}" />
+                            </Grid>
+                        </Button>
+                        <Border Height="1" Margin="68,0,18,0" Background="{DynamicResource DividerBrush}" />
+                        <Button Classes="quick-action"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).AddProjectCommand}"
+                                AutomationProperties.Name="{loc:Loc Projects.Add}">
+                            <Grid ColumnDefinitions="36,*,Auto" ColumnSpacing="14" RowDefinitions="Auto,Auto" RowSpacing="3">
+                                <Border Grid.RowSpan="2" Classes="icon-tile quick-icon">
+                                    <Path Data="{x:Static art:Glyphs.AddFolder}" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Classes="field-label" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap" Text="{loc:Loc Projects.Add}" />
+                                <Path Grid.Column="2" Grid.RowSpan="2" Classes="action-glyph" Width="14" Height="14" Data="{x:Static art:Glyphs.ArrowRight}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="page-description" Text="{loc:Loc Dashboard.AddProjectHint}" />
+                            </Grid>
+                        </Button>
+                        <Border Height="1" Margin="68,0,18,0" Background="{DynamicResource DividerBrush}" />
+                        <Button Classes="quick-action"
+                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).CloneProjectCommand}"
+                                AutomationProperties.Name="{loc:Loc Projects.Clone}">
+                            <Grid ColumnDefinitions="36,*,Auto" ColumnSpacing="14" RowDefinitions="Auto,Auto" RowSpacing="3">
+                                <Border Grid.RowSpan="2" Classes="icon-tile quick-icon">
+                                    <Path Data="{x:Static art:Glyphs.Clone}" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Classes="field-label" VerticalAlignment="Center" FontSize="14" TextWrapping="Wrap" Text="{loc:Loc Projects.Clone}" />
+                                <Path Grid.Column="2" Grid.RowSpan="2" Classes="action-glyph" Width="14" Height="14" Data="{x:Static art:Glyphs.ArrowRight}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="page-description" Text="{loc:Loc Dashboard.CloneHint}" />
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

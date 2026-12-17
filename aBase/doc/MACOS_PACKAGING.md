@@ -2,20 +2,21 @@
 
 ## 范围与交付边界
 
-GitBinder 的 Windows 安装包仍为正式发行目标。macOS 首次适配提供 `osx-arm64`（Apple Silicon）与 `osx-x64`（Intel）两份自包含应用包，最低系统版本为 macOS 14。Linux 不在本次范围内。
+GitBind 的 Windows 安装包仍为正式发行目标。macOS 首次适配提供 `osx-arm64`（Apple Silicon）与 `osx-x64`（Intel）两份自包含应用包，最低系统版本为 macOS 14。Linux 不在本次范围内。
 
 在 Windows 上跨平台发布成功，只证明该目标的编译、依赖收集与应用包生成成功，不证明 Mac 实机启动、钥匙串授权、认证或窗口行为正确。未经 Apple Developer ID 签名、公证与实机验收的产物必须标为实验包，不应作为已验证的正式 Mac 版本发布。
 
 ## 平台边界
 
-- `PlatformPaths.CreateApplicationDataPath()` 为桌面端及 Credential Helper 提供相同的数据根。Windows 保留原目录；Mac 使用 `~/Library/Application Support/GitBinder/`，不迁移或读取 Windows 数据。
+- `PlatformPaths.CreateApplicationDataPath()` 为桌面端及 Credential Helper 提供相同的数据根。新用户使用 `~/Library/Application Support/GitBind/`，仅有旧库时沿用同级的 `GitBinder/`。保留原 CFBundleIdentifier 和钥匙串服务标识。
+- 应用包改为 `GitBind.app`。旧 Git 配置可能指向 `GitBinder.app` 内的助手。移除旧包前，请先在旧版关闭全局模式并解除受影响的 HTTPS 绑定，再在新位置重新绑定并按需恢复全局模式。
 - macOS 登录钥匙串存储 HTTPS 等机密，数据库仅保存引用。通过 Security / CoreFoundation 原生接口访问，不执行携带秘密的 `security -w` 命令，不降级为明文文件。
 - 创建钥匙串项时，仅信任同一应用包内的桌面程序与凭据助手；其他应用不被无条件授信。钥匙串锁定、用户取消授权、签名变化等仍可能导致访问失败。凭据助手非交互读取遇到需授权的情况直接失败，不偷偷回退系统账号。
 - 私钥仍是用户导入文件的副本：平台导入器在创建时设 `0600`、目录设 `0700`，禁止把已有 `keys` 符号链接作为目标；导入失败只清理由本次导入新建的不完整文件，不碰源私钥。
 - 路径正规化保留大小写，存在的路径用系统 `realpath` 解析符号链接，避免把大小写敏感卷上的不同项目合并。
 - Finder 启动的 PATH 与终端可能不同。Git / SSH 检测兼容无 `.exe` 文件名，以及 `/opt/homebrew/bin`、`/usr/local/bin`、`/usr/bin`；用户自定义 Git 路径继续优先。
 - Git 子进程的空配置设备在 macOS 使用 `/dev/null`。写入 Git 的 shell 路径必须安全引用空格、单引号及 `$` 等字符；普通模式和全局模式都要遵守。
-- 应用包内两个可执行文件同处 `Contents/MacOS/`，凭据助手名为 `gitbinder-credential`。绑定后不可随意移动应用，否则 Git 配置内的绝对路径会失效。
+- 应用包内两个可执行文件同处 `Contents/MacOS/`，凭据助手名为 `gitbind-credential`。绑定后不可随意移动应用，否则 Git 配置内的绝对路径会失效。
 
 数据库 Schema 和账号优先级不变；这些平台实现不接管提交、推送或分支管理。
 
@@ -32,8 +33,8 @@ GitBinder 的 Windows 安装包仍为正式发行目标。macOS 首次适配提�
 默认产物：
 
 ```text
-dist/GitBinder-1.2.0-osx-arm64-unsigned.zip
-dist/GitBinder-1.2.0-osx-x64-unsigned.zip
+dist/GitBind-1.2.0-osx-arm64-unsigned.zip
+dist/GitBind-1.2.0-osx-x64-unsigned.zip
 ```
 
 各有同名 `.sha256` 文件。`unsigned` 表示应用包尚未完成发行签名、公证；SDK 对个别 Mach-O 的内部临时签名不等同于可信发行签名。
@@ -42,7 +43,7 @@ dist/GitBinder-1.2.0-osx-x64-unsigned.zip
 
 1. 选择与 CPU 匹配的 ZIP，核对 SHA-256 后解压。系统需可用的 Git / OpenSSH；无需另外安装 .NET Runtime。
 2. 在解压目录打开终端，执行 `bash finalize-macos.sh`。脚本仅处理应用的独立副本，默认使用 ad-hoc 本机签名，并生成未公证的 DMG；不会覆盖旧包或删除源应用。
-3. 挂载生成的 DMG，将 `GitBinder.app` 拖到 `/Applications`，在固定位置首次启动。不要直接在临时解压目录绑定真实项目。
+3. 挂载生成的 DMG，将 `GitBind.app` 拖到 `/Applications`，在固定位置首次启动。不要直接在临时解压目录绑定真实项目。
 4. macOS 可能阻止未公证应用运行；只在已核对来源后使用系统针对该应用的“仍要打开”等授权入口。不要全局关闭 Gatekeeper，也不要批量移除其他应用的隔离属性。
 
 持有 Developer ID 证书的发布者可将证书名作为脚本第三个参数，使用 Hardened Runtime 签名。脚本提供 .NET JIT 所需 `com.apple.security.cs.allow-jit`，不启用调试权限或任意库加载权限；正式发行还必须由发布者在 Mac 单独完成 Apple 公证、staple 与 Gatekeeper 检查。脚本不包含开发者凭据，也不自动提交 Apple 服务。

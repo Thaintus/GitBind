@@ -1,12 +1,12 @@
-# GitBand
+# GitBind
 
 > 让每个仓库，用对账号。
 
-GitBand 是一款本地 Git 账号管理工具，适合在同一台电脑上切换个人、工作和不同托管平台的身份。集中管理 SSH / HTTPS 凭据，为项目绑定账号，再继续使用你熟悉的终端或 IDE 开发。
+GitBind 是一款本地 Git 账号管理工具，适合在同一台电脑上切换个人、工作和不同托管平台的身份。集中管理 SSH / HTTPS 凭据，为项目绑定账号，再继续使用你熟悉的终端或 IDE 开发。
 
 **Windows x64 · SSH / HTTPS · 简体中文 / English · Apache-2.0**
 
-[下载](https://github.com/thaintus/GitBand/releases) · [快速上手](#快速上手) · [使用指南](aBase/doc/USER_GUIDE.md) · [反馈问题](https://github.com/thaintus/GitBand/issues)
+[下载](https://github.com/Thaintus/GitBind/releases) · [快速上手](#快速上手) · [使用指南](aBase/doc/USER_GUIDE.md) · [反馈问题](https://github.com/Thaintus/GitBind/issues)
 
 ## 主要功能
 
@@ -14,7 +14,7 @@ GitBand 是一款本地 Git 账号管理工具，适合在同一台电脑上切�
 | --- | --- |
 | 多账号管理 | 保存提交姓名、邮箱、HTTPS 凭据和 SSH 私钥，设置默认账号 |
 | 项目绑定 | 为每个仓库选择账号，查看登记的绑定与生效账号，手动同步外部修改 |
-| 项目整理 | 添加本地目录、搜索项目、管理分组；长按拖动账号、平台、项目和自建分组排序 |
+| 项目整理 | 添加本地目录、搜索项目、管理分组；长按拖动或右键调整账号、平台、项目和自建分组的顺序 |
 | 全局模式 | 临时使用统一账号，关闭后恢复原全局配置及各项目绑定 |
 | 仓库操作 | 按账号克隆、测试连接、快进拉取，支持按分组批量拉取 |
 | 地址与平台 | 修改远程地址、转换常规 SSH / HTTPS 地址，管理自建 Git 平台 |
@@ -24,11 +24,11 @@ GitBand 是一款本地 Git 账号管理工具，适合在同一台电脑上切�
 
 ## 下载与安装
 
-前往 [Releases](https://github.com/thaintus/GitBand/releases)，按操作系统选择附件。**可下载版本和平台以发布页实际附件为准**；若没有适用的附件，可参考[开发与构建指南](aBase/doc/DEVELOPMENT.md)。
+前往 [Releases](https://github.com/Thaintus/GitBind/releases)，按操作系统选择附件。**可下载版本和平台以发布页实际附件为准**；若没有适用的附件，可参考[开发与构建指南](aBase/doc/DEVELOPMENT.md)。
 
 | 平台 | 下载与使用 |
 | --- | --- |
-| **Windows x64** | 主要发行平台，选择 `GitBinder-<版本号>-setup.exe`，按安装向导操作 |
+| **Windows x64** | 主要发行平台，选择 `GitBind-<版本号>-setup.exe`，按安装向导操作 |
 | macOS | 实验包，支持 Apple Silicon / Intel；未完成签名、公证及实机验收，先阅读 [macOS 说明](aBase/doc/MACOS_PACKAGING.md) |
 | Linux | 实验包，提供 x64 / ARM64 的 `.deb` 和 `.tar.gz`；依赖与桌面要求见 [Linux 说明](aBase/doc/LINUX_PACKAGING.md) |
 
@@ -38,9 +38,7 @@ Windows 安装前：
 - 安装包已包含 .NET 运行时，无需另外安装 .NET SDK 或 Runtime。
 - 安装向导需要管理员权限。当前安装包未配置代码签名，请核对下载来源；发布页提供 SHA-256 时可比对文件哈希。
 
-升级时先从托盘菜单退出旧版本，再运行安装包。程序与用户数据分开存放。
-
-> 仓库与窗口标题使用 GitBand；部分界面文字仍显示 GitBind，安装包、程序文件和数据目录沿用 GitBinder 名称。
+**从旧版升级**时，请先从托盘菜单退出应用，再运行 GitBind 安装包并保留原安装目录。旧版发布文件可能以 `GitBinder-` 开头。原址升级会保留已有 Git 配置引用的凭据助手入口。
 
 ## 快速上手
 
@@ -60,13 +58,15 @@ Windows 安装前：
 
 刷新不联网、不写入 Git 配置，也不验证远程认证。启动和进入项目页只显示软件已保存的信息，不自动扫描仓库或重新应用绑定；在其他工具中修改配置后，点击项目名后的刷新图标同步该项目。完整规则见[刷新与外部修改](aBase/doc/USER_GUIDE.md#刷新与外部修改)。
 
-### 调整显示顺序
+### 搜索与调整显示顺序
 
-在账号、平台、项目卡片或自建分组的**名称或空白处长按约半秒**，随后拖动。列表实时让位，松开保存当前预览顺序，按 `Esc` 取消。搜索或分组筛选下排序只调整可见条目的顺序。
+在账号、平台和项目页，按 `Ctrl+F` 搜索，按 `Ctrl+N` 分别新建账号、新增平台或添加本地目录。macOS 使用 `⌘F` 和 `⌘N`。在搜索框中按 `Esc` 可清空已有关键词。
+
+右键点击账号、平台、项目或自建分组的**名称或空白处**，可以上移、下移、移到顶部或移到底部。也可以长按约半秒后拖动，列表会实时让位。松开保存，按 `Esc` 取消。筛选时只调整可见条目的顺序。
 
 ### 临时统一使用一个账号
 
-在顶部选择账号并开启全局模式。应用内生效顺序为：
+在左侧栏下方选择账号，点击“开启全局模式”。应用内按以下优先级选择账号。
 
 ```text
 全局模式账号 > 项目绑定账号 > 默认账号
@@ -82,7 +82,7 @@ Windows 安装前：
 
 **IDE 可以拉取，为什么这里测试失败？**
 
-请检查仓库地址协议与账号凭据是否匹配。GitBand 使用已录入账号的认证信息，不能直接借用 IDE 内部保存的密码或会话。SSH 未知主机、带口令私钥等情况见[连接问题排查](aBase/doc/USER_GUIDE.md#连接问题排查)。
+请检查仓库地址协议与账号凭据是否匹配。GitBind 使用已录入账号的认证信息，不能直接借用 IDE 内部保存的密码或会话。SSH 未知主机、带口令私钥等情况见[连接问题排查](aBase/doc/USER_GUIDE.md#连接问题排查)。
 
 **关闭窗口后为什么还在运行？**
 
@@ -94,7 +94,7 @@ Windows / macOS 默认隐藏到托盘，可在托盘菜单退出，或在设置�
 
 ## 数据与凭据
 
-本地管理无需注册云端账号；测试连接、克隆和拉取需要网络。Windows 数据默认位于 `%LOCALAPPDATA%\GitBinder\`，也可在“设置”查看实际路径。
+本地管理无需注册云端账号。测试连接、克隆和拉取需要网络。Windows 新用户的数据保存在 `%LOCALAPPDATA%\GitBind\`。升级后若只有旧版数据库，应用会继续使用 `%LOCALAPPDATA%\GitBinder\`，无需手动搬移。实际路径可在“设置”中查看。
 
 HTTPS 凭据由系统机密存储保护：Windows 使用当前用户 DPAPI，macOS 使用登录钥匙串，Linux 使用 Secret Service。**导入的 SSH 私钥保存为文件副本**，需要妥善保护数据目录。
 
@@ -107,7 +107,7 @@ HTTPS 凭据由系统机密存储保护：Windows 使用当前用户 DPAPI，mac
 - [开发与构建](aBase/doc/DEVELOPMENT.md)：开发环境、源码运行、安装包生成和项目结构。
 - [设计资料](aBase/doc/设计文档索引.md) · [迭代记录](aBase/iteration/README.md) · [性能说明](aBase/doc/PERFORMANCE.md)。
 
-欢迎通过 [Issues](https://github.com/thaintus/GitBand/issues) 反馈问题或提出建议，也欢迎提交 Pull Request。反馈时请附应用版本、操作系统、Git 版本、复现步骤及脱敏后的错误信息；涉及认证时补充 SSH / HTTPS 协议与全局模式状态。**不要上传密码、Token、私钥或真实用户数据库。**
+欢迎通过 [Issues](https://github.com/Thaintus/GitBind/issues) 反馈问题或提出建议，也欢迎提交 Pull Request。反馈时请附应用版本、操作系统、Git 版本、复现步骤及脱敏后的错误信息；涉及认证时补充 SSH / HTTPS 协议与全局模式状态。**不要上传密码、Token、私钥或真实用户数据库。**
 
 ## 许可证
 

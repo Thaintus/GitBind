@@ -1,0 +1,31 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Fake 仓储为纯内存同步实现，测试中使用阻塞等待是安全且简洁的，关闭该分析器警告。 -->
+    <NoWarn>$(NoWarn);xUnit1031</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\GitBind.Domain\GitBind.Domain.csproj" />
+    <ProjectReference Include="..\..\src\GitBind.Application\GitBind.Application.csproj" />
+    <ProjectReference Include="..\..\src\GitBind.Infrastructure\GitBind.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\GitBind.Platform\GitBind.Platform.csproj" />
+    <ProjectReference Include="..\..\src\GitBind.Desktop\GitBind.Desktop.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>

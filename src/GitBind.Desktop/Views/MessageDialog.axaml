@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:art="using:GitBind.Desktop.Styles"
+        xmlns:loc="using:GitBind.Desktop.Localization"
+        x:Class="GitBind.Desktop.Views.MessageDialog"
+        Classes="dialog-window"
+        Width="580" MinWidth="420" MinHeight="208" MaxHeight="680" SizeToContent="Height"
+        CanResize="True"
+        CanMinimize="False" CanMaximize="False"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource SurfaceBrush}" Title="{loc:Loc Notice.Title}"
+        Icon="/Assets/GitBind.ico" KeyDown="OnKeyDown">
+    <Grid RowDefinitions="Auto,*,Auto" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid Classes="dialog-header" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Border Classes="dialog-icon">
+                <Path Width="20" Height="20" Stretch="Uniform" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.7" StrokeLineCap="Round" StrokeJoin="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="{x:Static art:Glyphs.Info}" />
+            </Border>
+            <TextBlock Grid.Column="1" Classes="dialog-title" VerticalAlignment="Center" Text="{loc:Loc Notice.Title}" />
+        </Grid>
+        <ScrollViewer Grid.Row="1" Classes="dialog-body" MaxHeight="400" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <Border Classes="notice-body">
+                <SelectableTextBlock x:Name="MessageText" FontSize="14" LineHeight="24"
+                                     Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap" Focusable="True"
+                                     SelectionBrush="{DynamicResource PrimaryBrush}" SelectionForegroundBrush="{DynamicResource OnPrimaryBrush}"
+                                     AutomationProperties.Name="{loc:Loc Notice.Content}"
+                                     AutomationProperties.HelpText="{loc:Loc Notice.SelectToCopy}" />
+            </Border>
+        </ScrollViewer>
+        <Border Grid.Row="2" Classes="dialog-footer">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <TextBlock Classes="caption" VerticalAlignment="Center"
+                           Text="{loc:Loc Notice.SelectToCopy}" TextWrapping="Wrap" LineHeight="18" />
+                <Button Grid.Column="1" MinWidth="96" Content="{loc:Loc Notice.Close}"
+                        Click="OnCloseClick" Classes="primary" IsDefault="True" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

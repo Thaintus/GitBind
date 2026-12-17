@@ -1,0 +1,78 @@
+using GitBind.Application.Settings;
+
+namespace GitBind.Desktop.ViewModels;
+
+public partial class ProjectsViewModel : IListOrderHost
+{
+    private readonly ListOrderService? _listOrder;
+
+    public bool CanReorder(ListOrderScope scope, object item) => _listOrder is not null
+        && CanManageGroups && _reloadGate.CurrentCount > 0 && !IsCloneEditorOpen
+        && (scope switch
+        {
+            ListOrderScope.Projects => item is ProjectItemViewModel row && Items.Contains(row)
+                && FilteredItems.Contains(row) && !row.IsRemoteEditorOpen && !row.IsPathEditorOpen,
+            ListOrderScope.Groups => item is ProjectGroupItemViewModel { Id: not null } group && Groups.Contains(group),
+            _ => false,
+        });
+
+    public ListOrderPreview? BeginReorderPreview(ListOrderScope scope, object source)
+    {
+        if (!CanReorder(scope, source)) return null;
+        if (scope == ListOrderScope.Groups && source is ProjectGroupItemViewModel group)
+            return new ListOrderPreview<ProjectGroupItemViewModel>(Groups, group,
+                () => CanReorder(scope, group),
+                (original, preview) => SaveGroupOrderAsync(group, original, preview), item => item.Id.HasValue);
+        if (source is not ProjectItemViewModel row) return null;
+        var all = Items.ToArray();
+        var search = SearchText;
+        var selectedGroup = SelectedGroup;
+        return new ListOrderPreview<ProjectItemViewModel>(FilteredItems, row,
+            () => CanReorder(scope, row) && SearchText == search && SelectedGroup == selectedGroup
+                && ListOrdering.SameInstances(Items, all),
+            (original, preview) => SaveProjectOrderAsync(row, all, original, preview));
+    }
+
+    private async Task<bool> SaveProjectOrderAsync(ProjectItemViewModel source,
+        IReadOnlyList<ProjectItemViewModel> all, IReadOnlyList<ProjectItemViewModel> original,
+        IReadOnlyList<ProjectItemViewModel> preview)
+    {
+        if (!CanReorder(ListOrderScope.Projects, source)
+            || !ListOrdering.SameInstances(Items, all) || !TryBeginExternalOperation()) return false;
+        await _reloadGate.WaitAsync();
+        try
+        {
+            var allIds = all.Select(item => item.Project.Id).ToArray();
+            var originalIds = original.Select(item => item.Project.Id).ToArray();
+            var previewIds = preview.Select(item => item.Project.Id).ToArray();
+            var ids = await Task.Run(() => _listOrder!.SaveVisibleAsync(ListOrderScope.Projects, allIds, originalIds, previewIds));
+            ListOrdering.Apply(Items, ids, item => item.Project.Id);
+            ApplyFilter();
+            return true;
+        }
+        catch (Exception) { ReportReorderFailure(); return false; }
+        finally { _reloadGate.Release(); EndExternalOperation(); }
+    }
+
+    private async Task<bool> SaveGroupOrderAsync(ProjectGroupItemViewModel source,
+        IReadOnlyList<ProjectGroupItemViewModel> original, IReadOnlyList<ProjectGroupItemViewModel> preview)
+    {
+        if (!CanReorder(ListOrderScope.Groups, source) || !TryBeginExternalOperation()) return false;
+        await _reloadGate.WaitAsync();
+        try
+        {
+            var originalIds = original.Where(group => group.Id.HasValue).Select(group => group.Id!.Value).ToArray();
+            var previewIds = preview.Where(group => group.Id.HasValue).Select(group => group.Id!.Value).ToArray();
+            await Task.Run(() => _listOrder!.SaveVisibleAsync(ListOrderScope.Groups, originalIds, originalIds, previewIds));
+            // 分组预览已经显示最终顺序；保存后才同步各项目的下拉框，不改分组归属。
+            var ungrouped = Groups.FirstOrDefault(group => !group.IsAll && group.Id is null)
+                ?? new ProjectGroupItemViewModel(null, _localization.GetString("Groups.Ungrouped"), 0, false);
+            UpdateGroupChoices(ungrouped, Groups, item => item.GroupId);
+            return true;
+        }
+        catch (Exception) { ReportReorderFailure(); return false; }
+        finally { _reloadGate.Release(); EndExternalOperation(); }
+    }
+
+    public void ReportReorderFailure() => Feedback = _localization.GetString("Common.Reorder.Failed");
+}

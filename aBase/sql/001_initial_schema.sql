@@ -1,7 +1,7 @@
 -- ============================================================================
--- GitBinder 数据库初始化 Schema（V1）
--- 对应实现：src/GitBinder.Infrastructure/Persistence/Schema.cs
--- 数据库文件：%LOCALAPPDATA%\GitBinder\gitbinder.db（SQLite）
+-- GitBind 数据库初始化 Schema（V1）
+-- 对应实现：src/GitBind.Infrastructure/Persistence/Schema.cs
+-- 数据库文件：%LOCALAPPDATA%\GitBind\gitbind.db（SQLite）
 -- 说明：本文件仅用于新环境建表，SQLite 应用启动时通过 Schema.cs 幂等创建。
 --       若修改 Schema.cs，请同步更新本文件。
 -- ============================================================================

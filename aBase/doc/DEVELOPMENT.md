@@ -1,8 +1,8 @@
-# GitBand 开发与构建
+# GitBind 开发与构建
 
 [返回项目首页](../../README.md) · [使用指南](USER_GUIDE.md)
 
-普通用户可直接从 [Releases](https://github.com/thaintus/GitBand/releases) 选择适用附件。本页面向需要修改源码、运行开发版或自行打包的开发者。
+普通用户可直接从 [Releases](https://github.com/Thaintus/GitBind/releases) 选择适用附件。本页面向需要修改源码、运行开发版或自行打包的开发者。
 
 ## 开发环境
 
@@ -15,15 +15,17 @@
 
 ## 获取源码与检查
 
-```powershell
-git clone https://github.com/thaintus/GitBand.git
-cd GitBand
+新仓库地址为 [Thaintus/GitBind](https://github.com/Thaintus/GitBind)。使用 SSH 的开发者可运行 `git clone git@github.com:Thaintus/GitBind.git`。已有旧版克隆且 `origin` 指向本项目时，可用 `git remote set-url origin git@github.com:Thaintus/GitBind.git` 更新地址，保留现有本地目录和分支。
 
-dotnet build GitBinder.slnx -c Debug
-dotnet test tests/GitBinder.Tests/GitBinder.Tests.csproj -c Debug --no-build
+```powershell
+git clone https://github.com/Thaintus/GitBind.git
+cd GitBind
+
+dotnet build GitBind.slnx -c Debug
+dotnet test tests/GitBind.Tests/GitBind.Tests.csproj -c Debug --no-build
 ```
 
-也可使用 `.\build\build.ps1`：默认执行依赖还原、构建和单元测试，`-SkipTests` 可跳过测试，`-Package` 会追加安装包构建。隔离 UI 验证另见 [UiSmoke 说明](../../tests/GitBinder.UiSmoke/README.md)，不由上述单元测试命令代替。
+也可使用 `.\build\build.ps1`：默认执行依赖还原、构建和单元测试，`-SkipTests` 可跳过测试，`-Package` 会追加安装包构建。隔离 UI 验证另见 [UiSmoke 说明](../../tests/GitBind.UiSmoke/README.md)，不由上述单元测试命令代替。
 
 以上是供开发者按需执行的命令；文档中的命令不表示当前变更已经通过这些检查。
 
@@ -38,7 +40,7 @@ dotnet test tests/GitBinder.Tests/GitBinder.Tests.csproj -c Debug --no-build
 .\build\publish.ps1 -Runtime win-x64
 
 # 运行完整发布目录中的桌面程序
-.\build\publish\app\GitBinder.Desktop.exe
+.\build\publish\app\GitBind.Desktop.exe
 ```
 
 脚本会重新生成 `build/publish/` 临时产物，最终程序位于 `build/publish/app/`。Desktop 与 Credential Helper 各有入口和运行配置，共享自包含 .NET 及其他依赖；分发时需保留整个目录，不能只复制 EXE。
@@ -53,7 +55,7 @@ dotnet test tests/GitBinder.Tests/GitBinder.Tests.csproj -c Debug --no-build
 .\build\build-installer.ps1 -Runtime win-x64
 ```
 
-输出为 `dist/GitBinder-<版本号>-setup.exe`。该入口执行发布编译和打包，**不执行单元测试**。脚本使用当前默认版本；若同版本安装包或校验文件已存在，会在发布前停止。发行新版本时应同步项目版本，通过 `-Version <x.y.z>` 指定新版本号。
+输出为 `dist/GitBind-<版本号>-setup.exe`。该入口执行发布编译和打包，**不执行单元测试**。发布前会检查新旧名称下同版本的安装包及校验文件，发现任意一项即停止。发行新版本时应同步项目版本，通过 `-Version <x.y.z>` 指定新版本号。
 
 发布目录共享运行时并排除调试符号；这是包体积优化，不代表已经验证内存或功耗下降。详细发布规则、文件核对和现有验证边界见：
 
@@ -69,17 +71,17 @@ macOS / Linux 分别使用 `build/build-macos.ps1` 与 `build/build-linux.ps1`�
 ## 项目结构
 
 ```text
-GitBinder.slnx
+GitBind.slnx
 ├── src/
-│   ├── GitBinder.Desktop/           # 界面、ViewModel、本地化与组合根
-│   ├── GitBinder.Application/       # 用例编排与端口接口
-│   ├── GitBinder.Domain/            # 实体、领域规则与有效账号决策
-│   ├── GitBinder.Infrastructure/    # Git CLI、SQLite 等外部实现
-│   ├── GitBinder.Platform/          # 系统机密存储、路径和私钥导入
-│   └── GitBinder.CredentialHelper/  # Git 凭据助手
+│   ├── GitBind.Desktop/           # 界面、ViewModel、本地化与组合根
+│   ├── GitBind.Application/       # 用例编排与端口接口
+│   ├── GitBind.Domain/            # 实体、领域规则与有效账号决策
+│   ├── GitBind.Infrastructure/    # Git CLI、SQLite 等外部实现
+│   ├── GitBind.Platform/          # 系统机密存储、路径和私钥导入
+│   └── GitBind.CredentialHelper/  # Git 凭据助手
 ├── tests/
-│   ├── GitBinder.Tests/            # 单元测试及隔离 Git 测试
-│   └── GitBinder.UiSmoke/          # 隔离 UI 验证宿主
+│   ├── GitBind.Tests/            # 单元测试及隔离 Git 测试
+│   └── GitBind.UiSmoke/          # 隔离 UI 验证宿主
 ├── build/                         # 构建与各平台打包脚本
 ├── aBase/                         # 使用、设计、迭代与 Schema 资料
 └── LICENSE                        # Apache License 2.0
@@ -95,7 +97,7 @@ GitBinder.slnx
 
 ## 参与贡献
 
-欢迎通过 [Issues](https://github.com/thaintus/GitBand/issues) 讨论问题或提交 Pull Request。较大功能先说明使用场景，保持工具聚焦于身份与凭据管理。
+欢迎通过 [Issues](https://github.com/Thaintus/GitBind/issues) 讨论问题或提交 Pull Request。较大功能先说明使用场景，保持工具聚焦于身份与凭据管理。
 
 - 保持职责分层，参照现有用例服务和接口，不在 ViewModel 中直接执行 Git 或访问数据库。
 - 用户可见文案同时维护中文和英文；为行为变更补充有意义的相关验证。

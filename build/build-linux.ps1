@@ -118,6 +118,7 @@ function New-TarGzip([string]$SourceDirectory, [string]$ArchivePath, [string]$Pr
             if ($item.PSIsContainer) { $entryName += '/' }
             $entry = [System.Formats.Tar.UstarTarEntry]::new($entryType, $entryName)
             $executable = $item.PSIsContainer -or $item.Extension -eq '.sh' -or
+                $relativeName -ceq 'opt/gitbinder/gitbinder-credential' -or
                 (-not $item.PSIsContainer -and $null -ne (Get-ElfArchitecture $item.FullName))
             $entry.Mode = [IO.UnixFileMode]$(if ($executable) { 493 } else { 420 }) # 0755 / 0644
             $entry.Uid = 0
@@ -192,7 +193,8 @@ function Export-Package([string]$StagedPath) {
 $runtimeTargets = @($Runtime | Select-Object -Unique)
 foreach ($rid in $runtimeTargets) {
     $architecture = if ($rid -eq 'linux-arm64') { 'arm64' } else { 'amd64' }
-    foreach ($packageName in @("gitbinder_${Version}_${architecture}.deb", "GitBinder-$Version-$rid.tar.gz")) {
+    foreach ($packageName in @("gitbind_${Version}_${architecture}.deb", "GitBind-$Version-$rid.tar.gz",
+            "gitbinder_${Version}_${architecture}.deb", "GitBinder-$Version-$rid.tar.gz")) {
         $packagePath = Join-Path $distributionDirectory $packageName
         if ((Test-Path -LiteralPath $packagePath) -or (Test-Path -LiteralPath "$packagePath.sha256")) {
             throw "拒绝覆盖历史安装包，请使用新版本或先自行归档旧包：$packagePath"
@@ -221,7 +223,7 @@ foreach ($rid in $runtimeTargets) {
     $desktopPublish = Join-Path $ridStaging 'desktop'
     $helperPublish = Join-Path $ridStaging 'helper'
     $dataRoot = Join-Path $ridStaging 'debian-data'
-    $applicationDirectory = Join-Path $dataRoot 'opt/gitbinder'
+    $applicationDirectory = Join-Path $dataRoot 'opt/gitbind'
     $controlDirectory = Join-Path $ridStaging 'debian-control'
     $artifactDirectory = Join-Path $ridStaging 'dotnet-artifacts'
     foreach ($directory in @($applicationDirectory, $controlDirectory)) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
@@ -234,34 +236,39 @@ foreach ($rid in $runtimeTargets) {
         '-p:DebugSymbols=false', "-p:Version=$Version"
     )
     Write-Host "发布 Desktop ($rid)..." -ForegroundColor Cyan
-    & $dotnetPath publish (Join-Path $repoRoot 'src/GitBinder.Desktop/GitBinder.Desktop.csproj') @commonArguments '-o' $desktopPublish
+    & $dotnetPath publish (Join-Path $repoRoot 'src/GitBind.Desktop/GitBind.Desktop.csproj') @commonArguments '-o' $desktopPublish
     if ($LASTEXITCODE -ne 0) { throw "Desktop 发布失败：$rid；诊断文件保留于 $ridStaging" }
     Write-Host "发布 Credential Helper ($rid)..." -ForegroundColor Cyan
-    & $dotnetPath publish (Join-Path $repoRoot 'src/GitBinder.CredentialHelper/GitBinder.CredentialHelper.csproj') @commonArguments '-o' $helperPublish
+    & $dotnetPath publish (Join-Path $repoRoot 'src/GitBind.CredentialHelper/GitBind.CredentialHelper.csproj') @commonArguments '-o' $helperPublish
     if ($LASTEXITCODE -ne 0) { throw "Credential Helper 发布失败：$rid；诊断文件保留于 $ridStaging" }
 
     Merge-PublishDirectory $desktopPublish $applicationDirectory
     Merge-PublishDirectory $helperPublish $applicationDirectory
-    foreach ($nativeFile in @('GitBinder.Desktop', 'gitbinder-credential', 'libcoreclr.so', 'libhostfxr.so', 'libSkiaSharp.so', 'libHarfBuzzSharp.so', 'libe_sqlite3.so')) {
+    foreach ($nativeFile in @('GitBind.Desktop', 'gitbind-credential', 'libcoreclr.so', 'libhostfxr.so', 'libSkiaSharp.so', 'libHarfBuzzSharp.so', 'libe_sqlite3.so')) {
         Assert-ElfArchitecture (Join-Path $applicationDirectory $nativeFile) $rid
     }
-    foreach ($managedFile in @('GitBinder.Desktop.dll', 'gitbinder-credential.dll', 'GitBinder.Desktop.runtimeconfig.json', 'gitbinder-credential.runtimeconfig.json')) {
+    foreach ($managedFile in @('GitBind.Desktop.dll', 'gitbind-credential.dll', 'GitBind.Desktop.runtimeconfig.json', 'gitbind-credential.runtimeconfig.json')) {
         if (-not (Test-Path -LiteralPath (Join-Path $applicationDirectory $managedFile))) { throw "Linux 发布文件不完整，缺少：$managedFile" }
     }
     $instructions = [IO.File]::ReadAllText((Join-Path $templateDirectory 'README-Linux.txt')).
         Replace('__VERSION__', $Version).Replace('__RUNTIME__', $rid).Replace('__ARCHITECTURE__', $architecture)
     Write-Utf8File (Join-Path $applicationDirectory 'README-Linux.txt') $instructions
     [IO.File]::Copy((Join-Path $repoRoot 'LICENSE'), (Join-Path $applicationDirectory 'LICENSE'), $false)
-    Export-PngIcon (Join-Path $repoRoot 'src/GitBinder.Desktop/Assets/avalonia-logo.ico') (Join-Path $applicationDirectory 'gitbinder.png')
+    Export-PngIcon (Join-Path $repoRoot 'src/GitBind.Desktop/Assets/GitBind.ico') (Join-Path $applicationDirectory 'gitbind.png')
 
     $desktopDirectory = Join-Path $dataRoot 'usr/share/applications'
     $iconDirectory = Join-Path $dataRoot 'usr/share/icons/hicolor/256x256/apps'
-    $documentationDirectory = Join-Path $dataRoot 'usr/share/doc/gitbinder'
+    $documentationDirectory = Join-Path $dataRoot 'usr/share/doc/gitbind'
     foreach ($directory in @($desktopDirectory, $iconDirectory, $documentationDirectory)) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
-    Write-Utf8File (Join-Path $desktopDirectory 'gitbinder.desktop') ([IO.File]::ReadAllText((Join-Path $templateDirectory 'gitbinder.desktop')))
-    [IO.File]::Copy((Join-Path $applicationDirectory 'gitbinder.png'), (Join-Path $iconDirectory 'gitbinder.png'), $false)
+    Write-Utf8File (Join-Path $desktopDirectory 'gitbind.desktop') ([IO.File]::ReadAllText((Join-Path $templateDirectory 'gitbind.desktop')))
+    [IO.File]::Copy((Join-Path $applicationDirectory 'gitbind.png'), (Join-Path $iconDirectory 'gitbind.png'), $false)
     [IO.File]::Copy((Join-Path $repoRoot 'LICENSE'), (Join-Path $documentationDirectory 'copyright'), $false)
     Write-Utf8File (Join-Path $documentationDirectory 'README-Linux.txt') $instructions
+
+    # 只在 deb 中兼容旧版写入 Git 的固定路径。直接转发原始参数，不改变 stdin/stdout。
+    $legacyDirectory = Join-Path $dataRoot 'opt/gitbinder'
+    [IO.Directory]::CreateDirectory($legacyDirectory) | Out-Null
+    Write-Utf8File (Join-Path $legacyDirectory 'gitbinder-credential') ('#!/bin/sh' + "`n" + 'exec /opt/gitbind/gitbind-credential "$@"' + "`n")
 
     $dataFiles = @(Get-ChildItem -LiteralPath $dataRoot -Recurse -File -Force)
     $installedSize = [long][Math]::Ceiling(($dataFiles | Measure-Object -Property Length -Sum).Sum / 1024.0)
@@ -280,10 +287,10 @@ foreach ($rid in $runtimeTargets) {
     $dataArchive = Join-Path $ridStaging 'data.tar.gz'
     New-TarGzip $controlDirectory $controlArchive
     New-TarGzip $dataRoot $dataArchive
-    $debArchive = Join-Path $ridStaging "gitbinder_${Version}_${architecture}.deb"
+    $debArchive = Join-Path $ridStaging "gitbind_${Version}_${architecture}.deb"
     New-DebArchive $debArchive $controlArchive $dataArchive
-    $portableArchive = Join-Path $ridStaging "GitBinder-$Version-$rid.tar.gz"
-    New-TarGzip $applicationDirectory $portableArchive "GitBinder-$Version-$rid"
+    $portableArchive = Join-Path $ridStaging "GitBind-$Version-$rid.tar.gz"
+    New-TarGzip $applicationDirectory $portableArchive "GitBind-$Version-$rid"
     Export-Package $debArchive
     Export-Package $portableArchive
 }

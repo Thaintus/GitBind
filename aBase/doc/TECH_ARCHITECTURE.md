@@ -1,4 +1,4 @@
-# GitBinder 技术架构设计
+# GitBind 技术架构设计
 
 > 文档版本：v1.0  
 > 适用范围：Windows / macOS / Ubuntu  
@@ -10,7 +10,7 @@
 
 ## 1. 架构目标
 
-GitBinder 的目标是提供一个跨平台、纯本地、可离线运行的 Git 账号与仓库绑定管理工具。
+GitBind 的目标是提供一个跨平台、纯本地、可离线运行的 Git 账号与仓库绑定管理工具。
 
 核心能力包括：
 
@@ -45,7 +45,7 @@ GitBinder 的目标是提供一个跨平台、纯本地、可离线运行的 Git
 | Configuration | Microsoft.Extensions.Configuration |
 | Database | SQLite |
 | ORM / Data Access | EF Core 或 Dapper |
-| Logging | Serilog |
+| 调试输出 | Avalonia Trace，仅 Debug 构建启用 |
 | Git | 系统 Git CLI |
 | SSH | 系统 OpenSSH |
 | HTTPS Credential | 自定义 Git Credential Helper |
@@ -102,35 +102,35 @@ Avalonia
 
 ```text
 ┌─────────────────────────────────────────────────────────┐
-│                     GitBinder.Desktop                   │
+│                     GitBind.Desktop                   │
 │                                                         │
 │        Avalonia Views / ViewModels / Components         │
 └──────────────────────────┬──────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────┐
-│                  GitBinder.Application                  │
+│                  GitBind.Application                  │
 │                                                         │
 │ Accounts / Projects / Bindings / GlobalMode / Testing   │
 └──────────────────────────┬──────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────┐
-│                    GitBinder.Domain                     │
+│                    GitBind.Domain                     │
 │                                                         │
 │ Account / Project / Binding / EffectiveAccountResolver  │
 └──────────────────────────┬──────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────┐
-│                GitBinder.Infrastructure                 │
+│                GitBind.Infrastructure                 │
 │                                                         │
 │ Git / SSH / SQLite / Credentials / Logging / Storage    │
 └──────────────────────────┬──────────────────────────────┘
                            │
                            ▼
 ┌─────────────────────────────────────────────────────────┐
-│                  GitBinder.Platform                     │
+│                  GitBind.Platform                     │
 │                                                         │
 │        Windows        macOS             Linux           │
 │        DPAPI          Keychain           SecretService  │
@@ -148,73 +148,71 @@ Avalonia
 推荐目录：
 
 ```text
-GitBinder/
+GitBind/
 │
-├── GitBinder.sln
+├── GitBind.slnx
 │
 ├── src/
+│   ├── Directory.Build.props
 │   │
-│   ├── GitBinder.Desktop/
+│   ├── GitBind.Desktop/
 │   │   ├── App.axaml
 │   │   ├── Program.cs
 │   │   │
 │   │   ├── Views/
 │   │   ├── ViewModels/
 │   │   ├── Controls/
-│   │   ├── Dialogs/
-│   │   ├── Converters/
+│   │   ├── Models/
+│   │   ├── Styles/
 │   │   ├── Assets/
 │   │   └── Localization/
 │   │
-│   ├── GitBinder.Application/
+│   ├── GitBind.Application/
 │   │   ├── Accounts/
 │   │   ├── Projects/
 │   │   ├── Bindings/
 │   │   ├── GlobalMode/
-│   │   ├── Testing/
-│   │   ├── Localization/
+│   │   ├── Git/
+│   │   ├── Security/
+│   │   ├── Settings/
 │   │   └── Common/
 │   │
-│   ├── GitBinder.Domain/
+│   ├── GitBind.Domain/
 │   │   ├── Accounts/
 │   │   ├── Projects/
 │   │   ├── Bindings/
-│   │   ├── Credentials/
+│   │   ├── Common/
 │   │   ├── GlobalMode/
 │   │   └── Services/
 │   │
-│   ├── GitBinder.Infrastructure/
+│   ├── GitBind.Infrastructure/
 │   │   ├── Git/
 │   │   ├── Ssh/
 │   │   ├── Persistence/
-│   │   ├── Credentials/
-│   │   ├── Logging/
-│   │   └── Configuration/
-│   │
-│   ├── GitBinder.Platform/
 │   │   ├── Common/
+│   │   └── Logging/
+│   │
+│   ├── GitBind.Platform/
 │   │   ├── Windows/
 │   │   ├── MacOS/
 │   │   └── Linux/
 │   │
-│   └── GitBinder.CredentialHelper/
+│   └── GitBind.CredentialHelper/
 │       └── Program.cs
 │
 ├── tests/
-│   ├── GitBinder.Domain.Tests/
-│   ├── GitBinder.Application.Tests/
-│   ├── GitBinder.Infrastructure.Tests/
-│   └── GitBinder.IntegrationTests/
+│   ├── GitBind.Tests/
+│   └── GitBind.UiSmoke/
 │
 ├── build/
-│   ├── windows/
+│   ├── installer.iss
 │   ├── macos/
 │   └── linux/
 │
-├── docs/
-│
-└── .github/
-    └── workflows/
+└── aBase/
+    ├── doc/
+    ├── iteration/
+    └── sql/
 ```
 
 ---
@@ -301,7 +299,7 @@ Project 表示：
 
 > 本机已经存在的项目目录，可以尚未初始化 Git，也可以是有或没有 origin 的 Git Repository。
 
-GitBinder 不复制 Repository 内容，普通目录登记/加载时不初始化 Git。`Project.IsLocalDirectory` 由 GitDir、origin、主机、分支均为空且协议为 Unknown 推导，不新增数据库列；已有仓库读取失败时保留缓存和仓库身份，不降级为普通目录。仅新登记的 Git 仓库尝试默认绑定；普通目录只有用户显式选择账号并完成初始化后才创建绑定与配置快照。
+GitBind 不复制 Repository 内容，普通目录登记/加载时不初始化 Git。`Project.IsLocalDirectory` 由 GitDir、origin、主机、分支均为空且协议为 Unknown 推导，不新增数据库列；已有仓库读取失败时保留缓存和仓库身份，不降级为普通目录。仅新登记的 Git 仓库尝试默认绑定；普通目录只有用户显式选择账号并完成初始化后才创建绑定与配置快照。
 
 普通目录可分组、重新定位同一项目及移除，也可编辑仓库地址或选择账号；首次保存有效 HTTPS/SSH 地址或绑定时，界面确认后调用 `ProjectService.InitializeRepositoryAsync` 初始化当前目录自己的 Git，并同步 GitDir/origin/分支，保留原 ID、路径与分组。链接合法性校验先于初始化。仅查看或取消编辑/确认不写 Git；保留所有现有文件，不自动暂存、提交、联网或上传。未初始化时不展示已生效账号，测试/拉取仍禁用；Git 仓库无 origin 时允许绑定提交身份，绑定后跳过远程协议检查。
 
@@ -559,13 +557,13 @@ https://username:password@example.com/repo.git
 建议单独构建：
 
 ```text
-GitBinder.CredentialHelper
+GitBind.CredentialHelper
 ```
 
 输出：
 
 ```text
-gitbinder-credential
+gitbind-credential
 ```
 
 Git：
@@ -577,7 +575,7 @@ git
 credential.helper
  │
  ▼
-gitbinder-credential
+gitbind-credential
  │
  ▼
 SecretStore
@@ -586,9 +584,9 @@ SecretStore
 username + password/token
 ```
 
-GUI 不运行时 Credential Helper 仍可工作。
+桌面程序关闭后，Credential Helper 仍可独立工作。助手仅在收到 `get` 时以只读方式打开已有数据库，查询匹配账号的 HTTPS 用户名和凭据标识。它与桌面程序共用数据目录和系统密钥存储工厂。建表和旧库迁移由桌面程序负责。
 
-仓库级 `credential.helper` 必须先写入空值以重置继承的 Helper 链，再追加带 `--account-id <Guid>` 的 GitBinder Helper 绝对路径。该 Guid 固定到当前选中账号，Helper 不应再按 Host、默认账号或系统已有凭据回退；账号没有 HTTPS Secret 时只保留空 Helper，认证应失败。
+仓库级 `credential.helper` 必须先写入空值以重置继承的 Helper 链，再追加带 `--account-id <Guid>` 的 GitBind Helper 绝对路径。该 Guid 固定到当前选中账号，Helper 不应再按 Host、默认账号或系统已有凭据回退；账号没有 HTTPS Secret 时只保留空 Helper，认证应失败。
 
 ---
 
@@ -643,7 +641,7 @@ SSH Private Key 默认仅记录文件路径。
 平台差异全部放入：
 
 ```text
-GitBinder.Platform
+GitBind.Platform
 ```
 
 建议接口：
@@ -781,29 +779,31 @@ SQLite
 ### Windows
 
 ```text
-%LOCALAPPDATA%/GitBinder/
+%LOCALAPPDATA%/GitBind/
 ```
 
 ### macOS
 
 ```text
-~/Library/Application Support/GitBinder/
+~/Library/Application Support/GitBind/
 ```
 
 ### Linux
 
 ```text
-~/.local/share/GitBinder/
+~/.local/share/GitBind/
 ```
+
+Linux 设置了绝对路径 `XDG_DATA_HOME` 时，使用该目录下的 `GitBind/`。三个平台使用同一套目录选择逻辑。优先使用 `GitBind/gitbind.db`，仅存在 `GitBinder/gitbinder.db` 时继续使用旧库和旧目录。不自动搬移或合并用户数据。凭据 ID、macOS 钥匙串服务名和 Linux 密钥环标识保持稳定。
 
 目录结构：
 
 ```text
-GitBinder/
-├── gitbinder.db
-├── config.json
+GitBind/
+├── gitbind.db
+├── keys/
 ├── logs/
-└── backup/
+└── secrets/  (Windows)
 ```
 
 ---
@@ -977,7 +977,7 @@ ILocalizationService
 推荐：
 
 ```text
-src/GitBinder.Desktop/Localization/
+src/GitBind.Desktop/Localization/
 │
 ├── Resources.resx
 ├── Resources.zh-CN.resx
@@ -1475,7 +1475,7 @@ Snapshot
 → Verify
 ```
 
-除 `user.name`、`user.email` 外，还需以 Global Account 覆盖全局 `core.sshCommand` 与 `credential.helper`：SSH 禁止使用系统 Agent/默认 Key 回退，HTTPS 重置已有 Helper 后仅调用带账号 Id 的 GitBinder Helper。关闭时恢复进入全局模式前快照中的上述配置。旧版若没有快照，关闭时仅恢复已绑定仓库并保留当前全局 Git 配置。已存在但损坏的快照会在恢复前阻止写入。
+除 `user.name`、`user.email` 外，还需以 Global Account 覆盖全局 `core.sshCommand` 与 `credential.helper`：SSH 禁止使用系统 Agent/默认 Key 回退，HTTPS 重置已有 Helper 后仅调用带账号 Id 的 GitBind Helper。关闭时恢复进入全局模式前快照中的上述配置。旧版若没有快照，关闭时仅恢复已绑定仓库并保留当前全局 Git 配置。已存在但损坏的快照会在恢复前阻止写入。
 
 应用启动仅读取已保存的账号、绑定及全局模式状态，不重新应用仓库或全局 Git 配置，也不自动修复外部工具改动的绑定身份。配置重应用由用户明确保存绑定、切换全局模式或编辑账号等操作触发；旧配置不会在启动时自动升级补写。
 
@@ -1689,19 +1689,15 @@ Runtime Identifier：
 
 ```text
 win-x64
-win-arm64
 ```
 
-推荐产物：
+Windows 安装包：
 
 ```text
-GitBinder-x.y.z-win-x64-setup.exe
-GitBinder-x.y.z-win-x64.msi
-
-GitBinder-x.y.z-win-x64-portable.zip
+GitBind-x.y.z-setup.exe
 ```
 
-Portable 版本对于开发工具用户建议保留。
+历史安装的 AppId 保持不变。原址升级时保留已被 Git 配置引用的旧助手入口，具体规则见 [Windows 打包说明](WINDOWS_PACKAGING.md)。
 
 ---
 
@@ -1719,8 +1715,9 @@ osx-arm64
 产物：
 
 ```text
-GitBinder.app
-GitBinder-x.y.z-macos.dmg
+GitBind.app
+GitBind-x.y.z-osx-arm64-unsigned.zip
+GitBind-x.y.z-osx-x64-unsigned.zip
 ```
 
 正式发布必须考虑：
@@ -1755,8 +1752,10 @@ linux-arm64
 主要产物：
 
 ```text
-gitbinder_x.y.z_amd64.deb
-gitbinder_x.y.z_arm64.deb
+gitbind_x.y.z_amd64.deb
+gitbind_x.y.z_arm64.deb
+GitBind-x.y.z-linux-x64.tar.gz
+GitBind-x.y.z-linux-arm64.tar.gz
 ```
 
 可选：
@@ -1926,9 +1925,6 @@ Microsoft.Data.Sqlite
 或
 Microsoft.EntityFrameworkCore.Sqlite
 
-Serilog
-Serilog.Sinks.File
-
 xUnit
 FluentAssertions（可选）
 ```
@@ -2023,7 +2019,7 @@ Issue
 Cloud Sync
 ```
 
-GitBinder 首先应该保持定位：
+GitBind 首先应该保持定位：
 
 > Git Repository Account Binding Manager
 
@@ -2036,7 +2032,7 @@ GitBinder 首先应该保持定位：
 推荐最终技术架构：
 
 ```text
-                  GitBinder
+                  GitBind
                       │
           ┌───────────┴───────────┐
           │                       │
@@ -2133,7 +2129,8 @@ Self-contained
 - 展示排序由 Application.Settings.ListOrderService 通过已有 ISettingsRepository 保存四组 GUID 数组（ui.order.accounts/platforms/projects/groups），无需 Schema 迁移；仅主列表/分组下拉框使用，不参与有效账号决策。加载时按 ID 合并历史排序，忽略已删除 ID，新条目依原查询顺序追加；损坏 JSON 回退查询顺序。SaveVisibleAsync 校验原可见顺序与全量子序、预览成员一致且无重复，将最终预览按原可见槽位投影到全量后单次 UPSERT；兼容 MoveAsync 复用该入口。
 - Desktop.ListOrderPreview<T> 持有原始条目引用和最后预览顺序，拖动期间仅对 FilteredItems/Groups 执行 ObservableCollection.Move；松开通过 IListOrderHost 保存原快照和最终预览，成功后再同步 Items/分组下拉。取消或写入失败还原展示顺序；若集合已被外部筛选/加载替换则不恢复过期对象。会话检查源条目、加载/操作门禁、项目分组及搜索上下文。ListReorder 附加行为负责 500ms 长按、指针捕获、主色预览占位、边缘滚动及取消；命中在 Loaded 阶段等待布局后处理，并按实际鼠标/滚动位移采样，防止布局变动导致静止鼠标反复换位。松开只确认最后展示顺序；源卡片移动到鼠标下仍为有效落点。保留条目与列表实例，不新增 Git 查询或写入。
 - `ProjectListBox.StyleKeyOverride` 必须返回 `typeof(ListBox)` 才能取得 Fluent 的列表主题及模板；只设置项目容器主题不能代替列表本身的主题。ViewLocator 按项目 ViewModel 弱引用缓存项目视图，切回页面时复用其控件树。用户明确触发的全局身份操作在后台执行，UI 保留门禁申请/释放和属性回填；操作后在门禁内只重读展示缓存，不再附带全仓库元数据扫描。启动只读历史记录，不执行身份重应用。
-- 项目展示通过 `EffectiveAccountResolver.CaptureDisplaySnapshot` 复用本轮已读取账号及一次采集的全局状态，各行传入本次读取的绑定 ID，内部仍复用同一解析器规则；不逐行调用同步数据库适配器，每轮重新读取权威数据，单行刷新可复用版本和显示内容一致的下拉选项，实际认证/绑定/拉取继续使用实时解析入口。分组计数一次遍历累加，分组列表和下拉选项相同时保留原集合。账号列表条目不订阅与自身字段无关的语言事件，项目条目移除时解除其语言事件订阅。总览和账号页面的数据库读取在后台完成，UI 仅回填结果；各页面加载门禁继续防止旧请求覆盖新状态。
+- 项目展示与账号编辑后的身份同步分别调用 `EffectiveAccountResolver.CaptureSnapshot`，在当次操作内复用刚读取的账号和全局状态。编辑账号时先按生效身份筛选绑定，再读取相关项目。认证、绑定和拉取仍实时解析身份。项目页统一订阅语言变更，并负责更新当前行。分组一次遍历计数，分组选项在项目之间共享。
+- 登记、克隆和路径修改通过 `GetRegisteredPathsAsync` 只读取路径。SQLite 连接释放后再进行平台相关的路径比较，登记写入前仍在互斥区内二次查重。单项操作独占目标项目，Git 读取期间可并行加载其他登记信息。界面回填和分组更新仍由页面加载锁串行保护。
 - `InitializeAsync` 只读取顶栏账号、通过 `LoadStoredAsync` 读取登记的项目与分组，再读取总览统计。SQLite 以 COUNT 和默认账号别名查询代替整表实体映射。启动成功后主窗口移除初始化事件，失败时下次显示可重试；不调用 `EnsureAppliedAsync`，不为启动取得身份写入外部门禁，不启动仓库 Git 扫描或配置重写。登记信息表示用户在软件中保存的状态，不保证与外部工具修改后的仓库配置实时一致。
 - 项目名后的 RefreshConfigurationCommand 使用当前项目占用，后台读取元数据及 user.name/user.email，调用 BindingService.SynchronizeRecordedBindingAsync 将唯一匹配的启用账号同步到软件绑定记录，并只读重载目标行；不在卡片追加配置说明。匹配按姓名、邮箱和已知项目主机，零匹配/多匹配弹窗并保留记录；全局覆盖下只有已记录同一账号时可直接回填，否则提示而不反推原项目绑定。ProjectService.ReadCurrentIdentityAsync 核实真实根目录后调用 IGitService.GetCurrentIdentityAsync，两条 config --null --get 保留全局继承和缺失/空值，不读取原始凭据链。只同步软件记录、保留最早解绑快照，不调用 BindAsync 或任何 Git Apply/Restore，不执行远程认证；匹配不是 SSH/HTTPS 认证账号的验证。
 - 绑定账号下拉框的 SelectedItem 显式使用 OneWay 展示，用户选择由 SelectionChanged 进入既有改绑用例；控件更换 ItemsSource 时产生的临时空值不能写回 VM。快照回填先通知 AvailableAccounts，再用候选列表中的账号实例恢复 SelectedBindingAccount，最后更新其他派生展示。失败/拒绝/进行中的选择恢复均强制通知，避免单向绑定下 VM 值相同但控件仍停留在错误选项。已绑定的停用账号仍纳入该项目的展示选项，其他停用账号不加入可选列表，实际账号可用性及有效账号回退仍由原服务规则决定。
@@ -2143,7 +2140,7 @@ Self-contained
 
 - ViewModelBase.SetNotice 统一发布操作结果，经 DialogHelper 的 UI 调度与串行队列显示 MessageDialog；不持久化消息，不改变业务错误码。账号编辑通知关联对应编辑窗口，应用退出期间的窗口异常不会向外传播。
 - 项目 OperationProgress 与结果 Feedback 分离；批量汇总包含逐项结果，传输后的列表刷新错误合并到同一结果。MessageDialog 与 ConfirmationDialog 使用 SelectableTextBlock + ScrollViewer，提供原生文本选择及 Ctrl+C；不使用只读 TextBox、复制全部按钮或额外剪贴板写入逻辑。通知队列、消息来源及错误脱敏规则不变。
-- Desktop 工程通过 ApplicationIcon 嵌入 Windows 原生图标；Inno Setup 的 UninstallDisplayIcon 显式指向安装目录的 gitbinder.ico。托盘、快捷方式和安装项复用已有图标，不变更 AppId 或用户数据路径。
+- Desktop 工程通过 ApplicationIcon 嵌入 Windows 原生图标；Inno Setup 的 UninstallDisplayIcon 显式指向安装目录的 gitbind.ico。托盘、快捷方式和安装项复用已有图标，不变更 AppId 或用户数据路径。
 - 发布脚本逐项检查 dotnet publish 退出码，避免主程序失败后继续生成不完整安装包；清理仅限已校验的仓库内 build/publish 临时产物。
 - 资源优化：账号/平台使用有界虚拟化 ListBox，按 ID 复用行并只通知变化字段；Main 导航合并进行中的相同页读取，首次总览读取统一由启动入口负责，显式写入后刷新保持独立。拖动预览改为事件驱动，仅边缘可滚动时保留 30ms 定时器；源卡片从已实现容器定位。PATH 成功定位缓存最多 5 秒且每次复核命中文件，GitDir 用一次 --absolute-git-dir 获取；Release 不启用框架 Trace。发布生成包外 payload-manifest.json；当前未测优化后内存/功耗，具体约束见 [性能说明](PERFORMANCE.md)。
 

@@ -1,0 +1,435 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:art="using:GitBind.Desktop.Styles"
+             xmlns:controls="using:GitBind.Desktop.Controls"
+             xmlns:converters="using:Avalonia.Data.Converters"
+             xmlns:media="using:Avalonia.Media"
+             xmlns:vm="using:GitBind.Desktop.ViewModels"
+             xmlns:views="using:GitBind.Desktop.Views"
+             xmlns:loc="using:GitBind.Desktop.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="GitBind.Desktop.Views.ProjectsView"
+             Classes="projects-page"
+             x:DataType="vm:ProjectsViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Button.remote-toggle">
+            <Setter Property="ToolTip.Tip" Value="{loc:Loc Projects.EditRemote}" />
+            <Setter Property="AutomationProperties.Name" Value="{loc:Loc Projects.EditRemote}" />
+        </Style>
+        <Style Selector="Button.remote-toggle Path.action-glyph">
+            <Setter Property="Data" Value="{x:Static art:Glyphs.Link}" />
+        </Style>
+        <Style Selector="Button.remote-toggle.editing">
+            <Setter Property="ToolTip.Tip" Value="{loc:Loc Projects.CancelRemote}" />
+            <Setter Property="AutomationProperties.Name" Value="{loc:Loc Projects.CancelRemote}" />
+        </Style>
+        <Style Selector="Button.path-toggle">
+            <Setter Property="ToolTip.Tip" Value="{loc:Loc Projects.EditPath}" />
+            <Setter Property="AutomationProperties.Name" Value="{loc:Loc Projects.EditPath}" />
+        </Style>
+        <Style Selector="Button.path-toggle Path.action-glyph">
+            <Setter Property="Data" Value="{x:Static art:Glyphs.Edit}" />
+        </Style>
+        <Style Selector="Button.path-toggle.editing">
+            <Setter Property="ToolTip.Tip" Value="{loc:Loc Projects.CancelPath}" />
+            <Setter Property="AutomationProperties.Name" Value="{loc:Loc Projects.CancelPath}" />
+        </Style>
+        <Style Selector="Button.icon-action.editing Path.action-glyph">
+            <Setter Property="Data" Value="{x:Static art:Glyphs.Close}" />
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid Classes="page-layout" Margin="28,24,28,16" RowDefinitions="Auto,Auto,*,Auto">
+        <Grid Grid.Row="0" Classes="page-header" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="page-title" Text="{loc:Loc Nav.Projects}" />
+                <TextBlock Classes="page-description" Text="{loc:Loc Projects.Description}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsEnabled="{Binding CanManageProjects}">
+                <Button Command="{Binding CreateCommand}" Classes="secondary project-entry create-entry"
+                        AutomationProperties.Name="{loc:Loc Projects.Add}"
+                        AutomationProperties.AcceleratorKey="{x:Static views:MainWindow.NewShortcut}">
+                    <ToolTip.Tip>
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="{loc:Loc Projects.AddHint}" TextWrapping="Wrap" MaxWidth="320" />
+                            <TextBlock Grid.Column="1" Text="{x:Static views:MainWindow.NewShortcut}"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource NavigationAccentBrush}" />
+                        </Grid>
+                    </ToolTip.Tip>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Classes="action-glyph" Data="{x:Static art:Glyphs.AddFolder}" />
+                        <TextBlock Text="{loc:Loc Projects.Add}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="CloneRepositoryButton" Command="{Binding OpenCloneCommand}" Classes="primary project-entry"
+                        ToolTip.Tip="{loc:Loc Projects.CloneHint}" AutomationProperties.Name="{loc:Loc Projects.Clone}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Path Classes="action-glyph" Width="16" Height="16" StrokeThickness="1.6"
+                              Data="{x:Static art:Glyphs.Clone}" />
+                        <TextBlock Text="{loc:Loc Projects.Clone}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <controls:ListSearchBar Grid.Row="1" Margin="0,16,0,0" Hint="{loc:Loc Projects.SearchPlaceholder}" />
+
+        <Grid Grid.Row="2" Margin="0,12,0,0" ColumnDefinitions="176,*" ColumnSpacing="14">
+            <Border Classes="card" Padding="6,10,2,6">
+                <Grid RowDefinitions="Auto,*" RowSpacing="6">
+                    <Grid ColumnDefinitions="*,Auto" Margin="10,0,10,0">
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.6"
+                                  StrokeLineCap="Round" StrokeJoin="Round" VerticalAlignment="Center"
+                                  Data="{x:Static art:Glyphs.Group}" />
+                            <TextBlock Classes="field-label" Text="{loc:Loc Groups.Title}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Classes="ghost icon-action small" Command="{Binding NewGroupCommand}"
+                                IsEnabled="{Binding CanManageGroups}"
+                                ToolTip.Tip="{loc:Loc Groups.New}" AutomationProperties.Name="{loc:Loc Groups.New}">
+                            <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Plus}" />
+                        </Button>
+                    </Grid>
+                    <ListBox Grid.Row="1" Classes="project-groups" ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup, Mode=TwoWay}"
+                             controls:ListReorder.Scope="Groups" AutoScrollToSelectedItem="False"
+                             KeyboardNavigation.TabNavigation="Continue" AutomationProperties.Name="{loc:Loc Groups.Title}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" Background="Transparent" Padding="0" BorderThickness="0">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProjectGroupItemViewModel">
+                                <Border Classes="reorder-item reorder-group" controls:ListReorder.IsItem="True"
+                                        ToolTip.Tip="{loc:Loc Common.Reorder.GroupsHint}">
+                                    <Grid RowDefinitions="22,28" ColumnDefinitions="*,Auto" RowSpacing="2" ColumnSpacing="4">
+                                        <Grid Grid.ColumnSpan="2" ColumnDefinitions="14,*" ColumnSpacing="7" Margin="2,0,0,0">
+                                            <Path Width="14" Height="14" VerticalAlignment="Center" Stretch="Uniform" StrokeThickness="1.3"
+                                                  Stroke="{Binding $parent[ListBoxItem].Foreground}" StrokeLineCap="Round" StrokeJoin="Round"
+                                                  Data="{x:Static art:Glyphs.Folder}" />
+                                            <TextBlock Grid.Column="1" Classes="project-group-name" Text="{Binding Name}" VerticalAlignment="Center"
+                                                       Foreground="{Binding $parent[ListBoxItem].Foreground}"
+                                                       TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                        </Grid>
+                                        <Grid Grid.Row="1" Margin="2,0,0,0">
+                                            <Path Classes="reorder-grip" Margin="-8,0,0,0" VerticalAlignment="Center">
+                                                <Path.IsVisible>
+                                                    <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                                        <Binding Path="CanEdit" />
+                                                        <Binding Path="$parent[ListBox].((vm:ProjectsViewModel)DataContext).CanManageGroups" />
+                                                    </MultiBinding>
+                                                </Path.IsVisible>
+                                            </Path>
+                                            <TextBlock Margin="4,0,0,0" Classes="project-group-count" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Count}" Text="{Binding Count}" VerticalAlignment="Center" />
+                                        </Grid>
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+                                            <Panel IsEnabled="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).CanPullGroup}">
+                                                <Button Classes="ghost icon-action small pull-action" IsEnabled="{Binding CanPull}"
+                                                        ToolTip.Tip="{loc:Loc Groups.PullHint}" AutomationProperties.Name="{loc:Loc Groups.PullHint}"
+                                                        AutomationProperties.HelpText="{Binding Name}"
+                                                        Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).PullGroupCommand}" CommandParameter="{Binding}">
+                                                    <Path Classes="action-glyph pull-glyph" Data="{x:Static art:Glyphs.Pull}" />
+                                                </Button>
+                                            </Panel>
+                                            <Button Classes="ghost icon-action small"
+                                                    IsVisible="{Binding CanEdit}" IsEnabled="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).CanManageGroups}"
+                                                    ToolTip.Tip="{loc:Loc Groups.Rename}" AutomationProperties.Name="{loc:Loc Groups.Rename}"
+                                                    AutomationProperties.HelpText="{Binding Name}"
+                                                    Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).RenameGroupCommand}" CommandParameter="{Binding}">
+                                                <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Edit}" />
+                                            </Button>
+                                            <Button Classes="ghost icon-action small destructive" IsVisible="{Binding CanEdit}"
+                                                    IsEnabled="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).CanManageGroups}"
+                                                    ToolTip.Tip="{loc:Loc Groups.Delete}" AutomationProperties.Name="{loc:Loc Groups.Delete}"
+                                                    AutomationProperties.HelpText="{Binding Name}"
+                                                    Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).DeleteGroupCommand}" CommandParameter="{Binding}">
+                                                <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Trash}" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+            <!-- 列表直接占用星号行的有限高度，滚动交给 ListBox，避免外层无限测量使虚拟化失效。 -->
+            <Grid Grid.Column="1">
+                <!-- 滚动栏紧邻数据区，卡片只留 4px 间距；不延伸到页面外侧留白。 -->
+                <!-- 行内编辑会增高卡片；禁止选中后延迟滚动整卡，避免展开表单时视口跳动。 -->
+                <controls:ProjectListBox ItemsSource="{Binding FilteredItems}"
+                         controls:ListReorder.Scope="Projects" AutomationProperties.Name="{loc:Loc Nav.Projects}"
+                         Background="Transparent" BorderThickness="0" Padding="0"
+                         AutoScrollToSelectedItem="False"
+                         Focusable="False" KeyboardNavigation.TabNavigation="Continue"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <VirtualizingStackPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemContainerTheme>
+                        <ControlTheme TargetType="ListBoxItem">
+                            <Setter Property="Padding" Value="0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="Focusable" Value="False" />
+                            <Setter Property="Template">
+                                <ControlTemplate>
+                                    <ContentPresenter Name="PART_ContentPresenter"
+                                                      Content="{TemplateBinding Content}"
+                                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" />
+                                </ControlTemplate>
+                            </Setter>
+                        </ControlTheme>
+                    </ListBox.ItemContainerTheme>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Classes="card project-card reorder-item" Margin="0,0,4,9"
+                                    controls:ListReorder.IsItem="True" ToolTip.Tip="{loc:Loc Common.Reorder.Hint}">
+                                <Grid Margin="16,10" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                                    <Grid ColumnDefinitions="30,*,Auto" ColumnSpacing="10">
+                                        <!-- 拖动提示使用卡片左侧留白，不挤占项目名称宽度。 -->
+                                        <Path Classes="reorder-grip" Margin="-12,7,0,0" HorizontalAlignment="Left" VerticalAlignment="Top">
+                                            <Path.IsVisible>
+                                                <MultiBinding Converter="{x:Static converters:BoolConverters.And}">
+                                                    <Binding Path="$parent[ListBox].((vm:ProjectsViewModel)DataContext).CanManageGroups" />
+                                                    <Binding Path="!IsRemoteEditorOpen" />
+                                                    <Binding Path="!IsPathEditorOpen" />
+                                                </MultiBinding>
+                                            </Path.IsVisible>
+                                        </Path>
+                                        <Border Width="30" Height="30" Classes="project-repository-icon" VerticalAlignment="Top" IsVisible="{Binding HasGitRepository}">
+                                            <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.6"
+                                                  StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="{x:Static art:Glyphs.Repository}" />
+                                        </Border>
+                                        <Border Width="30" Height="30" Classes="project-repository-icon" VerticalAlignment="Top" IsVisible="{Binding IsLocalDirectory}"
+                                                Background="{DynamicResource SurfaceMutedBrush}">
+                                            <Path Width="16" Height="16" Stretch="Uniform" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6"
+                                                  StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                  Data="{x:Static art:Glyphs.Folder}" />
+                                        </Border>
+                                        <Grid Grid.Column="1" ColumnSpacing="8" VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="3*" />
+                                                <ColumnDefinition Width="2*" MinWidth="140" MaxWidth="246" />
+                                            </Grid.ColumnDefinitions>
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" HorizontalAlignment="Left">
+                                                <TextBlock Classes="project-name" Text="{Binding Name}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                                <Button Grid.Column="1" Classes="ghost icon-action small" IsEnabled="{Binding CanManageProject}"
+                                                        Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).RefreshConfigurationCommand}"
+                                                        CommandParameter="{Binding}" ToolTip.Tip="{loc:Loc Projects.RefreshConfiguration}"
+                                                        AutomationProperties.Name="{loc:Loc Projects.RefreshConfiguration}" AutomationProperties.HelpText="{Binding Name}">
+                                                    <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Refresh}" />
+                                                </Button>
+                                            </Grid>
+                                            <Grid Grid.Column="1" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                                                <Border Classes="badge" MaxWidth="70" IsVisible="{Binding HasRemote}" Padding="6,1" Margin="0,0,5,0"
+                                                        Background="{DynamicResource SecondarySoftBrush}" ToolTip.Tip="{Binding OriginUrlDisplay}">
+                                                    <TextBlock Text="{Binding ProtocolText}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" Foreground="{DynamicResource SecondaryBrush}"
+                                                               AutomationProperties.Name="{Binding ProtocolLabel}" />
+                                                </Border>
+                                                <TextBlock Grid.Column="1" Classes="project-detail" IsVisible="{Binding HasRemote}" VerticalAlignment="Center"
+                                                           Text="{Binding RemoteHost}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding OriginUrlDisplay}"
+                                                           AutomationProperties.Name="{Binding HostLabel}" />
+                                                <TextBlock Grid.Column="1" Classes="project-detail" IsVisible="{Binding !HasRemote}"
+                                                           Text="{Binding ProtocolLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProtocolLabel}" />
+                                            </Grid>
+                                        </Grid>
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
+                                                    IsEnabled="{Binding CanManageProject}">
+                                            <Button x:Name="EditRemoteButton" Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).StartEditRemoteCommand}"
+                                                    AutomationProperties.HelpText="{Binding Name}"
+                                                    CommandParameter="{Binding}" Classes="ghost icon-action remote-toggle"
+                                                    Classes.editing="{Binding IsRemoteEditorOpen}" Click="OnEditClick">
+                                                <Path Classes="action-glyph" />
+                                            </Button>
+                                            <Button Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).PullCommand}"
+                                                    CommandParameter="{Binding}" Classes="ghost icon-action pull-action" IsEnabled="{Binding CanPull}"
+                                                    ToolTip.Tip="{Binding PullHint}" ToolTip.ShowOnDisabled="{Binding CanManageProject}" AutomationProperties.Name="{loc:Loc Projects.Pull}"
+                                                    AutomationProperties.HelpText="{Binding Name}">
+                                                <Path Classes="action-glyph pull-glyph" Data="{x:Static art:Glyphs.Pull}" />
+                                            </Button>
+                                            <Border Width="1" Height="14" VerticalAlignment="Center" Margin="4,0" Background="{DynamicResource BorderBrush}" />
+                                            <Button Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).RemoveCommand}"
+                                                    CommandParameter="{Binding}" Classes="ghost icon-action destructive"
+                                                    ToolTip.Tip="{loc:Loc Projects.RemoveHint}" AutomationProperties.Name="{loc:Loc Projects.RemoveHint}"
+                                                    AutomationProperties.HelpText="{Binding Name}">
+                                                <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Remove}" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                    <StackPanel Grid.Row="1" Margin="0,8,0,0" IsVisible="{Binding HasMetadataWarning}">
+                                        <TextBlock Classes="caption" Foreground="{DynamicResource DangerBrush}" Text="{Binding MetadataWarning}" LineHeight="18"
+                                                   IsVisible="{Binding HasMetadataError}" TextWrapping="Wrap" />
+                                        <TextBlock Classes="caption" Text="{Binding MetadataWarning}" LineHeight="18"
+                                                   IsVisible="{Binding HasMetadataNotice}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Border Grid.Row="2" Classes="inset project-remote-editor" Margin="0,10,0,0" Padding="12" IsVisible="{Binding IsRemoteEditorOpen}"
+                                            IsEnabled="{Binding CanManageProject}">
+                                        <StackPanel Spacing="8">
+                                            <Label Classes="field-label" Target="{Binding #RemoteAddressInput}" HorizontalAlignment="Left">
+                                                <TextBlock Classes="field-label" Text="{loc:Loc Projects.RemoteUrl}" />
+                                            </Label>
+                                            <TextBlock Classes="caption" Text="{loc:Loc Projects.InitializeGitHint}"
+                                                       IsVisible="{Binding IsLocalDirectory}" TextWrapping="Wrap" />
+                                            <TextBox x:Name="RemoteAddressInput" Text="{Binding EditingOriginUrl, Mode=TwoWay}" PlaceholderText="{loc:Loc Projects.RemoteUrlPlaceholder}"
+                                                     FontFamily="{StaticResource CodeFontFamily}" TextWrapping="Wrap" AutomationProperties.Name="{loc:Loc Projects.RemoteUrl}" />
+                                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+                                                <Button Content="{Binding RemoteProtocolSwitchText}"
+                                                        Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).SwitchRemoteProtocolCommand}"
+                                                        CommandParameter="{Binding}" Classes="secondary" />
+                                                <Button Content="{loc:Loc Common.Cancel}" Click="OnCancelEditClick"
+                                                        Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).CancelEditRemoteCommand}"
+                                                        CommandParameter="{Binding}" Classes="ghost" />
+                                                <Button Content="{loc:Loc Projects.SaveRemote}"
+                                                        Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).SaveRemoteCommand}"
+                                                        CommandParameter="{Binding}" Classes="primary" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Grid Grid.Row="3" Margin="0,4,0,0" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                                        <Button Classes="ghost icon-action small" VerticalAlignment="Center"
+                                                Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).OpenDirectoryCommand}" CommandParameter="{Binding}"
+                                                ToolTip.Tip="{loc:Loc Projects.OpenDirectory}" AutomationProperties.Name="{loc:Loc Projects.OpenDirectory}"
+                                                AutomationProperties.HelpText="{Binding PathText}">
+                                            <Path Classes="action-glyph" Data="{x:Static art:Glyphs.OpenFolder}" />
+                                        </Button>
+                                        <TextBlock Grid.Column="1" Classes="project-detail mono" Text="{Binding PathText}" VerticalAlignment="Center"
+                                                   TextTrimming="{x:Static media:TextTrimming.PathSegmentEllipsis}" ToolTip.Tip="{Binding PathText}" />
+                                        <Button Grid.Column="2" x:Name="EditPathButton" Classes="ghost icon-action small path-toggle" IsEnabled="{Binding CanManageProject}"
+                                                Classes.editing="{Binding IsPathEditorOpen}" AutomationProperties.HelpText="{Binding Name}"
+                                                Click="OnEditClick"
+                                                Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).StartEditPathCommand}" CommandParameter="{Binding}">
+                                            <Path Classes="action-glyph" />
+                                        </Button>
+                                        <controls:FormComboBox Grid.Column="3" Width="108" Margin="2,0,0,0" Classes="compact project-group-choice" ItemsSource="{Binding GroupChoices}"
+                                                  SelectedItem="{Binding SelectedProjectGroup, Mode=TwoWay}" SelectionChanged="OnProjectGroupSelectionChanged"
+                                                  IsEnabled="{Binding CanAssignGroup}" ToolTip.Tip="{loc:Loc Groups.Assign}" AutomationProperties.Name="{loc:Loc Groups.Assign}"
+                                                  AutomationProperties.HelpText="{Binding Name}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ProjectGroupItemViewModel">
+                                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </controls:FormComboBox>
+                                    </Grid>
+                                    <Border Grid.Row="4" Classes="inset project-path-editor" Margin="0,10,0,0" Padding="12" IsVisible="{Binding IsPathEditorOpen}"
+                                            IsEnabled="{Binding CanManageProject}">
+                                        <StackPanel Spacing="8">
+                                            <Label Classes="field-label" Target="{Binding #LocalPathInput}" HorizontalAlignment="Left">
+                                                <TextBlock Classes="field-label" Text="{loc:Loc Projects.LocalPath}" />
+                                            </Label>
+                                            <TextBlock Classes="caption" Text="{loc:Loc Projects.PathHint}" TextWrapping="Wrap" />
+                                            <TextBox x:Name="LocalPathInput" Text="{Binding EditingPath, Mode=TwoWay}" PlaceholderText="{loc:Loc Projects.LocalPath}"
+                                                     FontFamily="{StaticResource CodeFontFamily}" TextWrapping="Wrap" AutomationProperties.Name="{loc:Loc Projects.LocalPath}" />
+                                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" ItemSpacing="8" LineSpacing="8">
+                                                <Button Content="{loc:Loc Projects.BrowsePath}" Classes="secondary"
+                                                        Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).BrowsePathCommand}" CommandParameter="{Binding}" />
+                                                <Button Content="{loc:Loc Common.Cancel}" Classes="ghost" Click="OnCancelEditClick"
+                                                        Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).CancelEditPathCommand}" CommandParameter="{Binding}" />
+                                                <Button Content="{loc:Loc Projects.SavePath}" Classes="primary"
+                                                        Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).SavePathCommand}" CommandParameter="{Binding}" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Grid.Row="5" Classes="project-binding" Margin="0,8,0,0">
+                                        <Grid ColumnSpacing="6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" MinWidth="120" MaxWidth="220" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Classes="project-detail" FontWeight="Medium" VerticalAlignment="Center" Text="{loc:Loc Projects.BindAccount}" />
+                                            <controls:FormComboBox Grid.Column="1" Classes="compact project-binding-account" HorizontalAlignment="Stretch"
+                                                      PlaceholderText="{loc:Loc Projects.Unbound}" ItemsSource="{Binding AvailableAccounts}" SelectedItem="{Binding SelectedBindingAccount, Mode=OneWay}"
+                                                      SelectionChanged="OnBindingAccountSelectionChanged" IsEnabled="{Binding CanBindAccount}" VerticalAlignment="Center"
+                                                      AutomationProperties.Name="{loc:Loc Projects.BindAccount}" AutomationProperties.HelpText="{Binding Name}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding DisplayAlias}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayAlias}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </controls:FormComboBox>
+                                            <Button Grid.Column="2"
+                                                    Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).TestBindingCommand}"
+                                                    CommandParameter="{Binding}" Classes="ghost icon-action small" IsEnabled="{Binding CanTest}" VerticalAlignment="Center"
+                                                    ToolTip.Tip="{Binding TestHint}" ToolTip.ShowOnDisabled="{Binding CanManageProject}" AutomationProperties.Name="{loc:Loc Projects.TestHint}"
+                                                    AutomationProperties.HelpText="{Binding Name}">
+                                                <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Test}" />
+                                            </Button>
+                                            <Button Grid.Column="3"
+                                                    Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).UnbindCommand}"
+                                                    CommandParameter="{Binding}" Classes="ghost icon-action small destructive" Margin="4,0,0,0" IsEnabled="{Binding CanUnbind}" VerticalAlignment="Center"
+                                                    ToolTip.Tip="{Binding UnbindHint}" ToolTip.ShowOnDisabled="{Binding CanManageProject}" AutomationProperties.Name="{loc:Loc Projects.UnbindHint}"
+                                                    AutomationProperties.HelpText="{Binding Name}">
+                                                <Path Classes="action-glyph" Data="{x:Static art:Glyphs.Unlink}" />
+                                            </Button>
+                                            <StackPanel Grid.Column="4" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding HasGitRepository}">
+                                                <TextBlock Classes="project-detail" FontWeight="SemiBold" Foreground="{DynamicResource PrimaryBrush}" Text="{Binding EffectiveAccountLabel}"
+                                                           TextAlignment="Right" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding EffectiveAccountLabel}" />
+                                                <TextBlock Classes="project-detail" Text="{Binding EffectiveReasonLabel}" TextAlignment="Right"
+                                                           IsVisible="{Binding EffectiveAccount, Converter={x:Static converters:ObjectConverters.IsNotNull}}"
+                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding EffectiveReasonLabel}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Grid.Row="6" Margin="0,10,0,0" Spacing="6" IsVisible="{Binding IsBusy}">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <ProgressBar IsIndeterminate="True" Height="3" VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Content="{loc:Loc Projects.CancelOperation}" Classes="ghost compact"
+                                                    IsVisible="{Binding CanCancelOperation}"
+                                                    Command="{Binding $parent[ListBox].((vm:ProjectsViewModel)DataContext).CancelProjectOperationCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </Grid>
+                                        <TextBlock Classes="caption" Text="{Binding OperationProgress}" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasOperationProgress}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </controls:ProjectListBox>
+
+                <Border Classes="card empty-state" Padding="20" IsVisible="{Binding !HasItems}">
+                    <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360">
+                        <Border Width="48" Height="48" CornerRadius="14" Margin="0,0,0,4"
+                                Background="{DynamicResource PrimarySoftBrush}" HorizontalAlignment="Center">
+                            <Path Width="24" Height="24" Stretch="Uniform" Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1.7"
+                                  StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                  Data="{x:Static art:Glyphs.AddFolder}" />
+                        </Border>
+                        <TextBlock Classes="section-title" Text="{loc:Loc Projects.EmptyTitle}" TextAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock Classes="page-description" Text="{loc:Loc Projects.AddHint}" TextAlignment="Center" />
+                        <Button Content="{loc:Loc Projects.Add}" Command="{Binding CreateCommand}" IsEnabled="{Binding CanManageProjects}"
+                                Classes="secondary" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+                <Border Classes="card empty-state" IsVisible="{Binding HasNoMatches}">
+                    <StackPanel Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360">
+                        <TextBlock Classes="section-title" Text="{loc:Loc Common.Search.NoResults}" TextAlignment="Center" TextWrapping="Wrap" />
+                        <TextBlock Classes="page-description" Text="{loc:Loc Groups.NoResultsHint}" TextAlignment="Center" TextWrapping="Wrap" />
+                        <Button Content="{loc:Loc Common.Search.Clear}" Command="{Binding ClearSearchCommand}" IsVisible="{Binding HasSearchText}"
+                                Classes="secondary" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+        <StackPanel Grid.Row="3" Margin="0,8,0,0" Spacing="6" IsVisible="{Binding HasPageProgress}">
+            <TextBlock Text="{loc:Loc Projects.IdentitySyncRunning}" IsVisible="{Binding IsExternalOperationBusy}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding IsTransferBusy}">
+                <ProgressBar IsIndeterminate="True" Height="4" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="{loc:Loc Projects.CancelTransfer}" Command="{Binding CancelTransferCommand}" Classes="ghost compact" />
+            </Grid>
+            <TextBlock Text="{Binding OperationProgress}" IsVisible="{Binding HasOperationProgress}"
+                       Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+        </StackPanel>
+    </Grid>
+</UserControl>

@@ -1,5 +1,5 @@
 # ============================================================================
-# GitBinder 一键构建脚本
+# GitBind 一键构建脚本
 # 用法：
 #   .\build\build.ps1                        # 默认：还原 + 构建 + 测试
 #   .\build\build.ps1 -Clean                 # 先清理再构建
@@ -10,7 +10,7 @@
 # ============================================================================
 param(
     [string]$Configuration = "Debug",
-    [string]$Version = "1.2.14",
+    [string]$Version = "1.3.9",
     [string]$Runtime = "win-x64",
     [switch]$Clean,
     [switch]$SkipTests,
@@ -25,7 +25,7 @@ $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";
 
 $root = Split-Path -Parent $PSScriptRoot          # 仓库根目录
 $buildDir = $PSScriptRoot                         # build\ 目录
-$sln = Join-Path $root "GitBinder.slnx"
+$sln = Join-Path $root "GitBind.slnx"
 
 function Step([string]$title) {
     Write-Host ""
@@ -62,7 +62,7 @@ if ($LASTEXITCODE -ne 0) { throw "构建失败" }
 # 4. 测试
 if (-not $SkipTests) {
     Step "运行单元测试"
-    dotnet test (Join-Path $root "tests\GitBinder.Tests\GitBinder.Tests.csproj") -c $Configuration --no-build
+    dotnet test (Join-Path $root "tests\GitBind.Tests\GitBind.Tests.csproj") -c $Configuration --no-build
     if ($LASTEXITCODE -ne 0) { throw "测试失败" }
 }
 else {

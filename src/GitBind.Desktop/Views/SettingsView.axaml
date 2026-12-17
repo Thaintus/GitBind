@@ -1,0 +1,199 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:art="using:GitBind.Desktop.Styles"
+             xmlns:controls="using:GitBind.Desktop.Controls"
+             xmlns:vm="using:GitBind.Desktop.ViewModels"
+             xmlns:converters="using:Avalonia.Data.Converters"
+             xmlns:loc="using:GitBind.Desktop.Localization"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+             x:Class="GitBind.Desktop.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Button.copy-action">
+            <Setter Property="ToolTip.Tip" Value="{loc:Loc Settings.CopyPath}" />
+            <Setter Property="AutomationProperties.Name" Value="{loc:Loc Settings.CopyPath}" />
+        </Style>
+        <Style Selector="Button.copy-action Path">
+            <Setter Property="Data" Value="{x:Static art:Glyphs.Copy}" />
+        </Style>
+        <Style Selector="Button.copy-action.copied">
+            <Setter Property="ToolTip.Tip" Value="{loc:Loc Settings.Copied}" />
+            <Setter Property="AutomationProperties.Name" Value="{loc:Loc Settings.Copied}" />
+            <Setter Property="Background" Value="{DynamicResource SuccessSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="Button.copy-action.copied Path">
+            <Setter Property="Data" Value="{x:Static art:Glyphs.Check}" />
+        </Style>
+    </UserControl.Styles>
+    <ScrollViewer Classes="page-scroll" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Classes="scroll-content" Spacing="18">
+            <StackPanel Classes="page-header" Spacing="4">
+                <TextBlock Classes="page-title" Text="{loc:Loc Nav.Settings}" />
+                <TextBlock Classes="page-description" Text="{loc:Loc Settings.Description}" />
+            </StackPanel>
+
+            <Border Classes="card">
+                <StackPanel>
+                    <Border Classes="settings-card">
+                        <Grid ColumnDefinitions="138,*" ColumnSpacing="22">
+                            <Grid ColumnDefinitions="36,*" ColumnSpacing="10" VerticalAlignment="Top">
+                                <Border Classes="icon-tile settings-icon">
+                                    <Path Data="{x:Static art:Glyphs.Sliders}" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Classes="section-title" FontSize="15" VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Loc Settings.General}" />
+                            </Grid>
+                            <StackPanel Grid.Column="1" Spacing="14">
+                                <Grid ColumnDefinitions="*,144" ColumnSpacing="24">
+                                    <StackPanel Spacing="5" VerticalAlignment="Center">
+                                        <TextBlock FontWeight="SemiBold" Text="{loc:Loc Settings.LanguageLabel}" />
+                                        <SelectableTextBlock Classes="caption" IsTabStop="False" LineHeight="19"
+                                                             Text="{loc:Loc Settings.LanguageDesc}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <controls:FormComboBox Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                              ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}"
+                                              AutomationProperties.Name="{loc:Loc Settings.LanguageLabel}">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Label}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </controls:FormComboBox>
+                                </Grid>
+                                <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                                    <StackPanel Spacing="5" VerticalAlignment="Center">
+                                        <TextBlock FontWeight="SemiBold" Text="{loc:Loc Settings.Tray}" />
+                                        <SelectableTextBlock Classes="caption" IsTabStop="False" LineHeight="19"
+                                                             Text="{loc:Loc Settings.CloseToTrayDesc}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <ToggleSwitch Grid.Column="1" MinWidth="0" VerticalAlignment="Center"
+                                                  OnContent="{loc:Loc Dashboard.On}" OffContent="{loc:Loc Dashboard.Off}"
+                                                  IsChecked="{Binding CloseToTrayOnClose}"
+                                                  AutomationProperties.Name="{loc:Loc Settings.Tray}" />
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="20,0" />
+                    <Border Classes="settings-card">
+                        <Grid ColumnDefinitions="138,*" ColumnSpacing="22">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="36,*" ColumnSpacing="10">
+                                    <Border Classes="icon-tile settings-icon">
+                                        <Path Data="{x:Static art:Glyphs.Terminal}" />
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Classes="section-title" FontSize="15" VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Loc Settings.Git}" />
+                                </Grid>
+                                <Button Command="{Binding DetectCommand}" Classes="secondary compact"
+                                        ToolTip.Tip="{loc:Loc Settings.Detect}" AutomationProperties.Name="{loc:Loc Settings.Detect}">
+                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                        <Path Classes="action-glyph" Width="14" Height="14" Data="{x:Static art:Glyphs.Refresh}" />
+                                        <TextBlock Text="{loc:Loc Settings.Detect}" IsVisible="{Binding !DetectCommand.IsRunning}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{loc:Loc Settings.Detecting}" IsVisible="{Binding DetectCommand.IsRunning}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <Grid Grid.Column="1" ColumnDefinitions="108,*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="8" VerticalAlignment="Center">
+                                <TextBlock Grid.Row="0" Classes="caption" Text="{loc:Loc Settings.RealGit}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <SelectableTextBlock Grid.Row="0" Grid.Column="1" Classes="mono settings-value" Text="{Binding RealGitPath}"
+                                                     VerticalAlignment="Center" IsVisible="{Binding RealGitPath, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                                     ToolTip.Tip="{Binding RealGitPath}" AutomationProperties.Name="{loc:Loc Settings.RealGit}" />
+                                <Button Grid.Row="0" Grid.Column="2" Classes="ghost icon-action small copy-action" Tag="{Binding RealGitPath}"
+                                        IsVisible="{Binding RealGitPath, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                        AutomationProperties.HelpText="{loc:Loc Settings.RealGit}" AutomationProperties.LiveSetting="Polite"
+                                        VerticalAlignment="Center" Click="OnCopyPathClick">
+                                    <Path Classes="action-glyph" Width="14" Height="14" />
+                                </Button>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Classes="caption" VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}"
+                                           IsVisible="{Binding GitNotDetected}"
+                                           Text="{loc:Loc Settings.NotDetected}" />
+                                <TextBlock Grid.Row="1" Classes="caption" Text="{loc:Loc Settings.SshExecutable}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="mono settings-value" Text="{Binding SshExecutable}"
+                                                     VerticalAlignment="Center" IsVisible="{Binding SshExecutable, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                                     ToolTip.Tip="{Binding SshExecutable}" AutomationProperties.Name="{loc:Loc Settings.SshExecutable}" />
+                                <Button Grid.Row="1" Grid.Column="2" Classes="ghost icon-action small copy-action" Tag="{Binding SshExecutable}"
+                                        IsVisible="{Binding SshExecutable, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                        AutomationProperties.HelpText="{loc:Loc Settings.SshExecutable}" AutomationProperties.LiveSetting="Polite"
+                                        VerticalAlignment="Center" Click="OnCopyPathClick">
+                                    <Path Classes="action-glyph" Width="14" Height="14" />
+                                </Button>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" VerticalAlignment="Center" Foreground="{DynamicResource WarningBrush}"
+                                           IsVisible="{Binding SshNotDetected}"
+                                           Text="{loc:Loc Settings.NotDetected}" />
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="20,0" />
+                    <Border Classes="settings-card">
+                        <Grid ColumnDefinitions="138,*" ColumnSpacing="22">
+                            <Grid ColumnDefinitions="36,*" ColumnSpacing="10" VerticalAlignment="Top">
+                                <Border Classes="icon-tile settings-icon">
+                                    <Path Data="{x:Static art:Glyphs.Storage}" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Classes="section-title" FontSize="15" VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Loc Settings.Storage}" />
+                            </Grid>
+                            <Grid Grid.Column="1" ColumnDefinitions="108,*,Auto" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="8" VerticalAlignment="Center">
+                                <TextBlock Grid.Row="0" Classes="caption" Text="{loc:Loc Settings.Database}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <SelectableTextBlock Grid.Row="0" Grid.Column="1" Classes="mono settings-value" Text="{Binding DatabasePath}"
+                                                     VerticalAlignment="Center" IsVisible="{Binding DatabasePath, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                                     ToolTip.Tip="{Binding DatabasePath}" AutomationProperties.Name="{loc:Loc Settings.Database}" />
+                                <Button Grid.Row="0" Grid.Column="2" Classes="ghost icon-action small copy-action" Tag="{Binding DatabasePath}"
+                                        IsVisible="{Binding DatabasePath, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                        AutomationProperties.HelpText="{loc:Loc Settings.Database}" AutomationProperties.LiveSetting="Polite"
+                                        VerticalAlignment="Center" Click="OnCopyPathClick">
+                                    <Path Classes="action-glyph" Width="14" Height="14" />
+                                </Button>
+                                <TextBlock Grid.Row="1" Classes="caption" Text="{loc:Loc Settings.DataDirectory}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Classes="mono settings-value" Text="{Binding DataDirectory}"
+                                                     VerticalAlignment="Center" IsVisible="{Binding DataDirectory, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                                     ToolTip.Tip="{Binding DataDirectory}" AutomationProperties.Name="{loc:Loc Settings.DataDirectory}" />
+                                <Button Grid.Row="1" Grid.Column="2" Classes="ghost icon-action small copy-action" Tag="{Binding DataDirectory}"
+                                        IsVisible="{Binding DataDirectory, Converter={x:Static converters:StringConverters.IsNotNullOrEmpty}}"
+                                        AutomationProperties.HelpText="{loc:Loc Settings.DataDirectory}" AutomationProperties.LiveSetting="Polite"
+                                        VerticalAlignment="Center" Click="OnCopyPathClick">
+                                    <Path Classes="action-glyph" Width="14" Height="14" />
+                                </Button>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="20,0" />
+                    <Border Classes="settings-card">
+                        <Grid ColumnDefinitions="138,*" ColumnSpacing="22">
+                            <Grid ColumnDefinitions="36,*" ColumnSpacing="10" VerticalAlignment="Top">
+                                <Border Classes="icon-tile settings-icon">
+                                    <Path Data="{x:Static art:Glyphs.Info}" />
+                                </Border>
+                                <TextBlock Grid.Column="1" Classes="section-title" FontSize="15" VerticalAlignment="Center" TextWrapping="Wrap" Text="{loc:Loc Settings.About}" />
+                            </Grid>
+                            <Grid Grid.Column="1" ColumnDefinitions="108,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="12">
+                                <TextBlock Classes="caption" Text="{loc:Loc Settings.ApplicationVersion}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Border Grid.Column="1" Classes="badge badge-primary" HorizontalAlignment="Left" Padding="9,4">
+                                    <SelectableTextBlock Classes="mono" Text="{Binding ApplicationVersion, StringFormat='v{0}'}" TextWrapping="Wrap"
+                                                         FontSize="12" FontWeight="SemiBold" LineHeight="20"
+                                                         Foreground="{DynamicResource PrimaryBrush}"
+                                                         AutomationProperties.Name="{loc:Loc Settings.ApplicationVersion}" />
+                                </Border>
+                                <TextBlock Grid.Row="1" Classes="caption" Text="{loc:Loc Settings.Project}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <HyperlinkButton Grid.Row="1" Grid.Column="1" Classes="project-link" Click="OnProjectLinkClick"
+                                                 HorizontalAlignment="Left" VerticalAlignment="Top" Padding="0" MinHeight="0"
+                                                 ToolTip.Tip="{loc:Loc Settings.OpenProject}" AutomationProperties.Name="{loc:Loc Settings.OpenProject}">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                                        <TextBlock Classes="project-link-text" Text="{Binding ProjectUrl}" TextWrapping="Wrap"
+                                                   FontSize="13" LineHeight="19" Foreground="{DynamicResource PrimaryBrush}" />
+                                        <Path Grid.Column="1" Width="8" Height="8" Stretch="None" VerticalAlignment="Center"
+                                              Stroke="{DynamicResource PrimaryBrush}" StrokeThickness="1"
+                                              StrokeLineCap="Round" StrokeJoin="Round" Data="{x:Static art:Glyphs.ExternalLink}" />
+                                    </Grid>
+                                </HyperlinkButton>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

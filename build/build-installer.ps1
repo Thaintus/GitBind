@@ -1,10 +1,10 @@
 # ============================================================================
-# GitBinder 一键打包脚本
-# 用法：.\build\build-installer.ps1 [-Version 1.2.14] [-Runtime win-x64]
+# GitBind 一键打包脚本
+# 用法：.\build\build-installer.ps1 [-Version 1.3.9] [-Runtime win-x64]
 # 步骤：发布 → 编译 Inno Setup 安装包 → 输出到 dist\
 # ============================================================================
 param(
-    [string]$Version = "1.2.14",
+    [string]$Version = "1.3.9",
     [string]$Runtime = "win-x64"
 )
 
@@ -16,16 +16,19 @@ $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";
 $root = Split-Path -Parent $PSScriptRoot          # 仓库根目录
 $buildDir = $PSScriptRoot                         # build\ 目录
 $distDir = Join-Path $root "dist"
-$installerPath = Join-Path $distDir "GitBinder-$Version-setup.exe"
 
 # 在耗时的发布前拒绝覆盖已有版本，也保留只有校验文件的历史记录。
 if (Test-Path -LiteralPath $distDir) {
     if ((Get-Item -LiteralPath $distDir).Attributes -band [IO.FileAttributes]::ReparsePoint) {
         throw "输出目录包含重解析点，停止打包：$distDir"
     }
-    if ((Test-Path -LiteralPath $installerPath) -or
-        (Test-Path -LiteralPath "$installerPath.sha256")) {
-        throw "同版本安装包或校验文件已存在，停止打包。请使用新的版本号：$installerPath"
+    # 产品更名不能绕过同一版本的发布保护。
+    foreach ($prefix in 'GitBind', 'GitBinder') {
+        $installerPath = Join-Path $distDir "$prefix-$Version-setup.exe"
+        if ((Test-Path -LiteralPath $installerPath) -or
+            (Test-Path -LiteralPath "$installerPath.sha256")) {
+            throw "同版本安装包或校验文件已存在，停止打包。请使用新的版本号：$installerPath"
+        }
     }
 }
 
@@ -66,6 +69,11 @@ Write-Host "==> 步骤 2/2：编译安装包..." -ForegroundColor Cyan
 & $iscc (Join-Path $buildDir "installer.iss") "/DMyAppVersion=$Version"
 if ($LASTEXITCODE -ne 0) { throw "安装包编译失败" }
 
+$installer = Get-Item -LiteralPath (Join-Path $distDir "GitBind-$Version-setup.exe")
+if ($installer.VersionInfo.ProductName.Trim() -cne 'GitBind' -or
+    $installer.VersionInfo.ProductVersion.Trim() -cne $Version) {
+    throw "生成的安装包产品名称或版本与预期不符：$($installer.Name)"
+}
 Write-Host ""
 Write-Host "==> 打包完成！安装包输出：" -ForegroundColor Green
-Get-ChildItem $distDir -Filter "*.exe" | Select-Object Name, Length, LastWriteTime
+$installer | Select-Object Name, Length, LastWriteTime

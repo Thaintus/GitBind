@@ -3,15 +3,16 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleExecutable</key>
-    <string>GitBinder.Desktop</string>
+    <string>GitBind.Desktop</string>
     <key>CFBundleIdentifier</key>
+    <!-- Keep the existing application identity across upgrades. -->
     <string>io.github.thaintus.gitbinder</string>
     <key>CFBundleName</key>
-    <string>GitBinder</string>
+    <string>GitBind</string>
     <key>CFBundleDisplayName</key>
-    <string>GitBinder</string>
+    <string>GitBind</string>
     <key>CFBundleIconFile</key>
-    <string>GitBinder.icns</string>
+    <string>GitBind.icns</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundlePackageType</key>

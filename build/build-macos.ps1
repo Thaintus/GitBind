@@ -190,9 +190,11 @@ function New-UnixZip([string]$SourceDirectory, [string]$ArchivePath) {
 
 $runtimeTargets = @($Runtime | Select-Object -Unique)
 foreach ($rid in $runtimeTargets) {
-    $packagePath = Join-Path $distributionDirectory "GitBinder-$Version-$rid-unsigned.zip"
-    if ((Test-Path -LiteralPath $packagePath) -or (Test-Path -LiteralPath "$packagePath.sha256")) {
-        throw "拒绝覆盖历史安装包。请先手动归档旧包或使用新版本号：$packagePath"
+    foreach ($prefix in 'GitBind', 'GitBinder') {
+        $packagePath = Join-Path $distributionDirectory "$prefix-$Version-$rid-unsigned.zip"
+        if ((Test-Path -LiteralPath $packagePath) -or (Test-Path -LiteralPath "$packagePath.sha256")) {
+            throw "拒绝覆盖历史安装包。请先手动归档旧包或使用新版本号：$packagePath"
+        }
     }
 }
 
@@ -215,7 +217,7 @@ foreach ($rid in $runtimeTargets) {
     $desktopPublish = Join-Path $ridStaging 'desktop'
     $helperPublish = Join-Path $ridStaging 'helper'
     $payload = Join-Path $ridStaging 'package'
-    $bundle = Join-Path $payload 'GitBinder.app'
+    $bundle = Join-Path $payload 'GitBind.app'
     $macosDirectory = Join-Path $bundle 'Contents/MacOS'
     $resourcesDirectory = Join-Path $bundle 'Contents/Resources'
     $artifactDirectory = Join-Path $ridStaging 'dotnet-artifacts'
@@ -230,17 +232,17 @@ foreach ($rid in $runtimeTargets) {
         '-p:DebugSymbols=false', "-p:Version=$Version"
     )
     Write-Host "发布 Desktop ($rid)..." -ForegroundColor Cyan
-    & $dotnetPath publish (Join-Path $repoRoot 'src/GitBinder.Desktop/GitBinder.Desktop.csproj') @commonArguments '-o' $desktopPublish
+    & $dotnetPath publish (Join-Path $repoRoot 'src/GitBind.Desktop/GitBind.Desktop.csproj') @commonArguments '-o' $desktopPublish
     if ($LASTEXITCODE -ne 0) { throw "Desktop 发布失败：$rid；诊断文件保留于 $ridStaging" }
     Write-Host "发布 Credential Helper ($rid)..." -ForegroundColor Cyan
-    & $dotnetPath publish (Join-Path $repoRoot 'src/GitBinder.CredentialHelper/GitBinder.CredentialHelper.csproj') @commonArguments '-o' $helperPublish
+    & $dotnetPath publish (Join-Path $repoRoot 'src/GitBind.CredentialHelper/GitBind.CredentialHelper.csproj') @commonArguments '-o' $helperPublish
     if ($LASTEXITCODE -ne 0) { throw "Credential Helper 发布失败：$rid；诊断文件保留于 $ridStaging" }
 
     Merge-PublishDirectory $desktopPublish $macosDirectory
     Merge-PublishDirectory $helperPublish $macosDirectory
-    Assert-AppHostArchitecture (Join-Path $macosDirectory 'GitBinder.Desktop') $rid
-    Assert-AppHostArchitecture (Join-Path $macosDirectory 'gitbinder-credential') $rid
-    foreach ($requiredFile in @('GitBinder.Desktop.dll', 'gitbinder-credential.dll', 'libcoreclr.dylib', 'libhostfxr.dylib', 'libAvaloniaNative.dylib', 'libe_sqlite3.dylib')) {
+    Assert-AppHostArchitecture (Join-Path $macosDirectory 'GitBind.Desktop') $rid
+    Assert-AppHostArchitecture (Join-Path $macosDirectory 'gitbind-credential') $rid
+    foreach ($requiredFile in @('GitBind.Desktop.dll', 'gitbind-credential.dll', 'libcoreclr.dylib', 'libhostfxr.dylib', 'libAvaloniaNative.dylib', 'libe_sqlite3.dylib')) {
         if (-not (Test-Path -LiteralPath (Join-Path $macosDirectory $requiredFile))) {
             throw "macOS 发布文件不完整，缺少：$requiredFile"
         }
@@ -248,7 +250,7 @@ foreach ($rid in $runtimeTargets) {
 
     $infoPlist = [IO.File]::ReadAllText((Join-Path $templateDirectory 'Info.plist.template')).Replace('__VERSION__', $Version)
     Write-Utf8File (Join-Path $bundle 'Contents/Info.plist') $infoPlist
-    New-MacIcon (Join-Path $repoRoot 'src/GitBinder.Desktop/Assets/avalonia-logo.ico') (Join-Path $resourcesDirectory 'GitBinder.icns')
+    New-MacIcon (Join-Path $repoRoot 'src/GitBind.Desktop/Assets/GitBind.ico') (Join-Path $resourcesDirectory 'GitBind.icns')
     [IO.File]::Copy((Join-Path $repoRoot 'LICENSE'), (Join-Path $resourcesDirectory 'LICENSE'), $false)
     foreach ($fileName in @('finalize-macos.sh', 'entitlements.plist')) {
         Write-Utf8File (Join-Path $payload $fileName) ([IO.File]::ReadAllText((Join-Path $templateDirectory $fileName)))
@@ -256,7 +258,7 @@ foreach ($rid in $runtimeTargets) {
     $instructions = [IO.File]::ReadAllText((Join-Path $templateDirectory 'README-macOS.txt')).Replace('__VERSION__', $Version).Replace('__RUNTIME__', $rid)
     Write-Utf8File (Join-Path $payload 'README-macOS.txt') $instructions
 
-    $packageName = "GitBinder-$Version-$rid-unsigned.zip"
+    $packageName = "GitBind-$Version-$rid-unsigned.zip"
     $stagedArchive = Join-Path $ridStaging $packageName
     New-UnixZip $payload $stagedArchive
     $packagePath = Join-Path $distributionDirectory $packageName

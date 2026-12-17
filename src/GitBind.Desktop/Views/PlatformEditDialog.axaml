@@ -1,0 +1,59 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:art="using:GitBind.Desktop.Styles"
+        xmlns:loc="using:GitBind.Desktop.Localization"
+        x:Class="GitBind.Desktop.Views.PlatformEditDialog"
+        Classes="dialog-window"
+        Width="480" MinHeight="360" MaxHeight="560" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False"
+        CanMinimize="False" CanMaximize="False"
+        WindowStartupLocation="CenterOwner" Icon="/Assets/GitBind.ico"
+        Background="{DynamicResource SurfaceBrush}"
+        Opened="OnOpened" Closing="OnClosing" KeyDown="OnKeyDown">
+    <Grid RowDefinitions="Auto,*,Auto" KeyboardNavigation.TabNavigation="Cycle">
+        <Grid Classes="dialog-header" ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Border Classes="dialog-icon" VerticalAlignment="Top" Background="{DynamicResource SecondarySoftBrush}">
+                <Path Width="20" Height="20" Stretch="Uniform"
+                      Stroke="{DynamicResource SecondaryBrush}" StrokeThickness="1.6" StrokeLineCap="Round" StrokeJoin="Round"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Data="{x:Static art:Glyphs.Platform}" />
+            </Border>
+            <StackPanel Grid.Column="1" Spacing="4">
+                <TextBlock x:Name="Heading" Classes="dialog-title" />
+                <SelectableTextBlock Text="{loc:Loc Platforms.Editor.Hint}" Classes="caption" IsTabStop="False"
+                                     LineHeight="20" TextWrapping="Wrap" />
+            </StackPanel>
+        </Grid>
+        <ScrollViewer Grid.Row="1" Classes="dialog-body" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="0,0,4,0" Spacing="14">
+                <StackPanel Spacing="6">
+                    <Label Classes="field-label" Target="{Binding #NameInput}">
+                        <TextBlock Text="{loc:Loc Platforms.Name}" Classes="field-label" TextWrapping="Wrap" />
+                    </Label>
+                    <TextBox x:Name="NameInput" MinHeight="40" AutomationProperties.IsRequiredForForm="True"
+                             PlaceholderText="{loc:Loc Platforms.NamePlaceholder}"
+                             AutomationProperties.Name="{loc:Loc Platforms.Name}" />
+                </StackPanel>
+                <StackPanel Spacing="6">
+                    <Label Classes="field-label" Target="{Binding #HostInput}">
+                        <TextBlock Text="{loc:Loc Platforms.HostOptional}" Classes="field-label" TextWrapping="Wrap" />
+                    </Label>
+                    <TextBox x:Name="HostInput" MinHeight="40" FontFamily="{StaticResource CodeFontFamily}"
+                             PlaceholderText="{loc:Loc Platforms.HostPlaceholder}"
+                             AutomationProperties.Name="{loc:Loc Platforms.HostOptional}" AutomationProperties.HelpText="{loc:Loc Platforms.HostPlaceholder}" />
+                </StackPanel>
+                <Border x:Name="ErrorPanel" IsVisible="False" Classes="dialog-error">
+                    <SelectableTextBlock x:Name="ErrorText" AutomationProperties.LiveSetting="Polite" />
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="2" Classes="dialog-footer">
+            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton" Content="{loc:Loc Common.Cancel}" Classes="ghost"
+                        MinWidth="88" Click="OnCancelClick" />
+                <Button x:Name="SaveButton" Content="{loc:Loc Common.Save}" Classes="primary"
+                        MinWidth="96" IsDefault="True" Click="OnSaveClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

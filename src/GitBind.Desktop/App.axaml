@@ -1,0 +1,93 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GitBind.Desktop.App"
+             Name="GitBind"
+             xmlns:local="using:GitBind.Desktop"
+             RequestedThemeVariant="Light">
+    <Application.Resources>
+        <FontFamily x:Key="UiFontFamily">Segoe UI, Microsoft YaHei UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif</FontFamily>
+        <FontFamily x:Key="CodeFontFamily">Cascadia Code, Consolas, Microsoft YaHei UI, monospace</FontFamily>
+        <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F6F8FB" />
+        <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+        <SolidColorBrush x:Key="SurfaceMutedBrush" Color="#F0F3F8" />
+        <SolidColorBrush x:Key="SurfaceStrongBrush" Color="#DCE4F8" />
+        <SolidColorBrush x:Key="BorderBrush" Color="#DDE3ED" />
+        <SolidColorBrush x:Key="ControlBorderBrush" Color="#7B89A0" />
+        <SolidColorBrush x:Key="CardHoverBorderBrush" Color="#96ACDF" />
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#182237" />
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#4F6078" />
+        <SolidColorBrush x:Key="TextTertiaryBrush" Color="#5E6F88" />
+        <Color x:Key="KleinBlue">#002FA7</Color>
+        <SolidColorBrush x:Key="PrimaryBrush" Color="{StaticResource KleinBlue}" />
+        <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#00278B" />
+        <SolidColorBrush x:Key="PrimaryPressedBrush" Color="#001E6B" />
+        <SolidColorBrush x:Key="PrimarySoftBrush" Color="#EBEFFA" />
+        <SolidColorBrush x:Key="SuccessBrush" Color="#167047" />
+        <SolidColorBrush x:Key="SuccessSoftBrush" Color="#E6F6EC" />
+        <SolidColorBrush x:Key="WarningBrush" Color="#895112" />
+        <SolidColorBrush x:Key="WarningSoftBrush" Color="#FFF3DA" />
+        <SolidColorBrush x:Key="DestructiveIconBrush" Color="#925263" />
+        <SolidColorBrush x:Key="DangerBrush" Color="#B42B47" />
+        <SolidColorBrush x:Key="DangerSoftBrush" Color="#FFF0F2" />
+        <SolidColorBrush x:Key="DangerBorderBrush" Color="#EDC6CE" />
+        <SolidColorBrush x:Key="NavigationBrush" Color="#151E2E" />
+        <SolidColorBrush x:Key="NavigationHoverBrush" Color="#232F44" />
+        <SolidColorBrush x:Key="NavigationSelectedBrush" Color="{StaticResource KleinBlue}" />
+        <SolidColorBrush x:Key="NavigationSelectedBorderBrush" Color="#6387DB" />
+        <SolidColorBrush x:Key="NavigationTextBrush" Color="#F7F9FF" />
+        <SolidColorBrush x:Key="NavigationMutedBrush" Color="#B6C3D7" />
+        <SolidColorBrush x:Key="NavigationAccentBrush" Color="#C1D1FF" />
+        <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
+
+        <SolidColorBrush x:Key="SecondaryBrush" Color="#485BA3" />
+        <SolidColorBrush x:Key="SecondarySoftBrush" Color="#EEF1FE" />
+        <SolidColorBrush x:Key="PrimaryBorderBrush" Color="#A6B8E7" />
+
+        <!-- 侧栏状态使用亮色前景，浅色工作区用细线区分行与分区。 -->
+        <SolidColorBrush x:Key="NavigationLineBrush" Color="#70829D" />
+        <SolidColorBrush x:Key="NavigationSuccessBrush" Color="#70E1BA" />
+        <SolidColorBrush x:Key="NavigationPendingBrush" Color="#FFCE85" />
+        <SolidColorBrush x:Key="RowHoverBrush" Color="#F5F8FF" />
+        <SolidColorBrush x:Key="DividerBrush" Color="#E9EDF4" />
+        <LinearGradientBrush x:Key="IdentityPanelBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Offset="0" Color="#FFFFFF" />
+            <GradientStop Offset="1" Color="#ECF0FC" />
+        </LinearGradientBrush>
+        <SolidColorBrush x:Key="TrackBranchBrush" Color="#4467BF" />
+        <SolidColorBrush x:Key="TrackMergeBrush" Color="#829CDE" />
+        <SolidColorBrush x:Key="TrackGuideBrush" Color="#D7E3FC" />
+
+        <!-- Fluent 滚动条保留原生命中槽，内部仅绘制细圆角滑块。 -->
+        <x:Double x:Key="ScrollBarSize">14</x:Double>
+        <SolidColorBrush x:Key="ScrollBarBackground" Color="Transparent" />
+        <SolidColorBrush x:Key="ScrollBarBackgroundPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ScrollBarBorderBrush" Color="Transparent" />
+        <SolidColorBrush x:Key="ScrollBarTrackFill" Color="Transparent" />
+        <SolidColorBrush x:Key="ScrollBarTrackFillPointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ScrollBarTrackStroke" Color="Transparent" />
+        <SolidColorBrush x:Key="ScrollBarTrackStrokePointerOver" Color="Transparent" />
+        <SolidColorBrush x:Key="ScrollViewerScrollBarsSeparatorBackground" Color="Transparent" />
+        <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#929292" />
+        <SolidColorBrush x:Key="ScrollBarThumbBackgroundColor" Color="#929292" />
+        <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#787878" />
+        <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#606060" />
+        <SolidColorBrush x:Key="ScrollBarThumbFillDisabled" Color="#C9CDD3" />
+        <ScaleTransform x:Key="VerticalSmallScrollThumbScaleTransform" ScaleX="1" ScaleY="1" />
+        <ScaleTransform x:Key="HorizontalSmallScrollThumbScaleTransform" ScaleX="1" ScaleY="1" />
+    </Application.Resources>
+
+    <Application.DataTemplates>
+        <local:ViewLocator />
+    </Application.DataTemplates>
+
+    <Application.Styles>
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <!-- 原生下拉框、开关及选择状态与应用主色一致。 -->
+                <ColorPaletteResources x:Key="Light" Accent="{StaticResource KleinBlue}" />
+                <ColorPaletteResources x:Key="Dark" Accent="{StaticResource KleinBlue}" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
+        <StyleInclude Source="avares://GitBind.Desktop/Styles/Theme.axaml" />
+    </Application.Styles>
+</Application>

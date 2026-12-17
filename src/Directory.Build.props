@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <Product>GitBind</Product>
+    <Company>GitBind</Company>
+    <RepositoryUrl>https://github.com/Thaintus/GitBind</RepositoryUrl>
+  </PropertyGroup>
+</Project>
